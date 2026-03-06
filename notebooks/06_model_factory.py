@@ -11,12 +11,9 @@
 # CELL 1: Install dependencies
 # =============================================================================
 # %%
-# Fix numpy first to avoid binary incompatibility errors
-!pip install -q numpy==1.26.4
-!pip install -q torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu121
 !pip install -q "transformers>=4.45.2" "peft>=0.12.0" "trl>=0.9.6" "bitsandbytes>=0.43.3"
 !pip install -q datasets accelerate huggingface_hub sentencepiece protobuf
-# Restart runtime so numpy binary is reloaded cleanly
+# Runtime restart clears stale compiled module cache (fixes numpy/binary errors)
 print("✅ Packages installed. Restarting runtime — re-run from Cell 2 after restart.")
 import os; os.kill(os.getpid(), 9)
 
