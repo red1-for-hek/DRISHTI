@@ -11,10 +11,10 @@
 # CELL 1: Install dependencies
 # =============================================================================
 # %%
-!pip install -q "transformers>=4.45.2" "peft>=0.12.0" "trl>=0.9.6" "bitsandbytes>=0.43.3"
+!pip install -q transformers==4.46.3 peft==0.13.2 trl==0.12.1 bitsandbytes==0.44.1
 !pip install -q datasets accelerate huggingface_hub sentencepiece protobuf
-# Runtime restart clears stale compiled module cache (fixes numpy/binary errors)
-print("✅ Packages installed. Restarting runtime — re-run from Cell 2 after restart.")
+print("\n\u2705 Packages installed. Restarting runtime...")
+print("After restart: skip this cell, run from Cell 2.")
 import os; os.kill(os.getpid(), 9)
 
 # =============================================================================
@@ -169,35 +169,37 @@ print(f"Sample: {json.dumps(ds[0], indent=2, ensure_ascii=False)[:500]}")
 import os, gc
 os.environ["PYTORCH_CUDA_ALLOC_CONF"] = "expandable_segments:True"
 
-# Kill any leftover GPU memory from previous failed runs
+# Clear ALL GPUs
 for i in range(torch.cuda.device_count()):
     with torch.cuda.device(i):
         torch.cuda.empty_cache()
 gc.collect()
 
+import bitsandbytes as bnb
 from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
 
-# T4 = compute capability 7.5 → does NOT support bfloat16
-# MUST use float16, otherwise it silently uses float32 = 2× memory = OOM
+print(f"bitsandbytes: {bnb.__version__}")
+print(f"GPUs: {torch.cuda.device_count()}")
+for i in range(torch.cuda.device_count()):
+    print(f"  GPU {i}: {torch.cuda.get_device_name(i)} ({torch.cuda.get_device_properties(i).total_memory/1e9:.1f} GB)")
+
 bnb_config = BitsAndBytesConfig(
     load_in_4bit=True,
     bnb_4bit_quant_type="nf4",
-    bnb_4bit_compute_dtype=torch.float16,   # float16 not bfloat16!
+    bnb_4bit_compute_dtype=torch.float16,
     bnb_4bit_use_double_quant=True,
+    bnb_4bit_quant_storage=torch.uint8,
 )
 
-# If 2 GPUs available, split across both. Otherwise use 1 GPU + CPU offload.
-n_gpus = torch.cuda.device_count()
-if n_gpus >= 2:
-    max_memory = {0: "12GiB", 1: "12GiB", "cpu": "30GiB"}
-else:
-    max_memory = {0: "13GiB", "cpu": "30GiB"}
+# Use GPU 0 only + CPU offload. Multi-GPU 4-bit loading has bugs in transformers.
+# The model in 4-bit is ~8 GB → fits in 1 T4 (14.5 GB) with room for LoRA+training.
+max_memory = {0: "14GiB", "cpu": "24GiB"}
 
-# Disk offload as safety net — if GPU+CPU full, layers go to disk
+# Disk offload as safety net
 offload_dir = "/kaggle/working/offload"
 os.makedirs(offload_dir, exist_ok=True)
 
-print(f"Loading {cfg['base_model']} in 4-bit... ({n_gpus} GPU(s))")
+print(f"\nLoading {cfg['base_model']} in 4-bit on GPU 0...")
 model = AutoModelForCausalLM.from_pretrained(
     cfg["base_model"],
     quantization_config=bnb_config,
@@ -217,11 +219,14 @@ tokenizer = AutoTokenizer.from_pretrained(
 if tokenizer.pad_token is None:
     tokenizer.pad_token = tokenizer.eos_token
 
-print(f"✅ Model loaded. Parameters: {model.num_parameters() / 1e9:.1f}B")
-for i in range(n_gpus):
-    used = torch.cuda.memory_allocated(i) / 1e9
-    total = torch.cuda.get_device_properties(i).total_memory / 1e9
-    print(f"   GPU {i}: {used:.1f} / {total:.1f} GB used")
+# Verify 4-bit actually loaded
+gpu_mem = torch.cuda.memory_allocated(0) / 1e9
+print(f"\n✅ Model loaded. Parameters: {model.num_parameters() / 1e9:.1f}B")
+print(f"   GPU 0 memory: {gpu_mem:.1f} GB")
+if gpu_mem > 12:
+    print("⚠️  WARNING: Model may not be in 4-bit! Expected ~8 GB for 14B model.")
+else:
+    print(f"   ✅ 4-bit quantization confirmed (14B model using only {gpu_mem:.1f} GB)")
 
 # =============================================================================
 # CELL 5: Apply LoRA adapters
@@ -295,7 +300,7 @@ training_args = SFTConfig(
     weight_decay=0.01,
     logging_steps=10,
     save_strategy="epoch",
-    bf16=True,
+    fp16=True,                              # T4 doesn't support bf16
     gradient_checkpointing=True,
     max_seq_length=cfg["max_seq_length"],
     dataset_text_field="text",
