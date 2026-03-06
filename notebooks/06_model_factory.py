@@ -11,7 +11,11 @@
 # CELL 1: Install dependencies
 # =============================================================================
 # %%
-!pip install -q transformers==4.46.3 peft==0.13.2 trl==0.12.1 bitsandbytes==0.43.1
+# --force-reinstall overwrites Kaggle's preinstalled bitsandbytes (system path takes
+# priority over pip user install without this flag — that's why 0.43.1 still crashed).
+# bitsandbytes 0.45.x fixed triton.ops by making triton imports lazy (not at module load).
+!pip install -q --force-reinstall bitsandbytes==0.45.3
+!pip install -q transformers==4.46.3 peft==0.14.0 trl==0.12.1
 !pip install -q datasets accelerate huggingface_hub sentencepiece protobuf
 print("\n\u2705 Packages installed. Restarting runtime...")
 print("After restart: skip this cell, run from Cell 2.")
