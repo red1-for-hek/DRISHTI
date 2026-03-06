@@ -82,7 +82,7 @@ for item in FAST_STYLE_DATA:
     })
 
 # Save
-fast_file = "/kaggle/working/fast_style_data.jsonl"
+fast_file = "/content/fast_style_data.jsonl"
 with open(fast_file, "w") as f:
     for item in fast_data:
         f.write(json.dumps(item, ensure_ascii=False) + "\n")
@@ -111,7 +111,7 @@ try:
                                data_files="drishti_general_data.jsonl", split="train")
 except Exception:
     ds_general = load_dataset("json",
-                               data_files="/kaggle/working/drishti_training_data/drishti_general_data.jsonl",
+                               data_files="/content/drishti_training_data/drishti_general_data.jsonl",
                                split="train")
 ds_fast = load_dataset("json", data_files=fast_file, split="train")
 ds = concatenate_datasets([ds_general, ds_fast])
@@ -168,7 +168,7 @@ def format_example(example):
 ds = ds.map(lambda x: {"text": format_example(x)}, batched=False)
 ds = ds.filter(lambda x: len(x["text"]) > 50)
 
-OUTPUT_DIR_TRAIN = f"/kaggle/working/{OUTPUT_NAME}-lora"
+OUTPUT_DIR_TRAIN = f"/content/{OUTPUT_NAME}-lora"
 
 training_args = SFTConfig(
     output_dir=OUTPUT_DIR_TRAIN,
@@ -213,7 +213,7 @@ base_model = AutoModelForCausalLM.from_pretrained(
 merged = PeftModel.from_pretrained(base_model, OUTPUT_DIR_TRAIN)
 merged = merged.merge_and_unload()
 
-MERGED_DIR = f"/kaggle/working/{OUTPUT_NAME}-merged"
+MERGED_DIR = f"/content/{OUTPUT_NAME}-merged"
 merged.save_pretrained(MERGED_DIR)
 tokenizer.save_pretrained(MERGED_DIR)
 

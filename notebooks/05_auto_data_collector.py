@@ -21,7 +21,7 @@ from pathlib import Path
 from tqdm import tqdm
 
 # Where to save collected data
-OUTPUT_DIR = Path("/kaggle/working/drishti_training_data")
+OUTPUT_DIR = Path("/content/drishti_training_data")
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 # Collection targets

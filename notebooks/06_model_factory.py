@@ -159,7 +159,7 @@ try:
     ds = load_dataset(DATA_REPO, data_files=cfg["training_data"], split="train")
     print(f"Loaded {len(ds)} samples from HF: {cfg['training_data']}")
 except Exception:
-    local_path = f"/kaggle/working/drishti_training_data/{cfg['training_data']}"
+    local_path = f"/content/drishti_training_data/{cfg['training_data']}"
     ds = load_dataset("json", data_files=local_path, split="train")
     print(f"Loaded {len(ds)} samples from local: {local_path}")
 
@@ -268,7 +268,7 @@ print(f"Sample formatted:\n{ds[0]['text'][:500]}...")
 # CELL 7: Train!
 # =============================================================================
 # %%
-OUTPUT_DIR_TRAIN = f"/kaggle/working/{cfg['output_name']}-lora"
+OUTPUT_DIR_TRAIN = f"/content/{cfg['output_name']}-lora"
 
 training_args = SFTConfig(
     output_dir=OUTPUT_DIR_TRAIN,
@@ -329,7 +329,7 @@ base_model = AutoModelForCausalLM.from_pretrained(
 merged_model = PeftModel.from_pretrained(base_model, OUTPUT_DIR_TRAIN)
 merged_model = merged_model.merge_and_unload()
 
-MERGED_DIR = f"/kaggle/working/{cfg['output_name']}-merged"
+MERGED_DIR = f"/content/{cfg['output_name']}-merged"
 merged_model.save_pretrained(MERGED_DIR)
 tokenizer.save_pretrained(MERGED_DIR)
 print(f"✅ Merged model saved to {MERGED_DIR}")
