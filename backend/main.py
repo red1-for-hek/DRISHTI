@@ -13,6 +13,7 @@ from typing import Optional, AsyncGenerator
 from backend.router.classifier import route
 from backend.search.web_search import search_and_gather, build_search_prompt
 from backend.models.config import DRISHTI_SYSTEM_PROMPT, HF_MODELS
+from backend.learning.conversation_store import save_turn, rate_turn, get_stats, export_for_finetuning
 
 HF_TOKEN = os.getenv("HF_TOKEN")
 HF_API_BASE = "https://api-inference.huggingface.co/models"
@@ -36,6 +37,11 @@ class ChatRequest(BaseModel):
     image_base64: Optional[str] = None
 
 
+class RateRequest(BaseModel):
+    turn_id: int
+    rating: int  # 1=bad, 2=ok, 3=good
+
+
 @app.get("/")
 async def root():
     return {
@@ -48,6 +54,19 @@ async def root():
 @app.get("/health")
 async def health():
     return {"status": "ok", "hf_token_set": bool(HF_TOKEN)}
+
+
+@app.get("/stats")
+async def stats():
+    """Conversation statistics — how much DRISHTI has learned."""
+    return get_stats()
+
+
+@app.post("/rate")
+async def rate_response(req: RateRequest):
+    """User rates a response. Rated data is used for future fine-tuning."""
+    rate_turn(req.turn_id, req.rating)
+    return {"status": "rated", "turn_id": req.turn_id, "rating": req.rating}
 
 
 @app.post("/chat")
@@ -65,6 +84,15 @@ async def chat_endpoint(req: ChatRequest):
 
     hf_model_id = HF_MODELS[routing["model_key"]]
     response_text = await _call_hf_inference(hf_model_id, messages)
+
+    # Auto-save conversation for self-improvement
+    save_turn(
+        session_id="api",
+        user_message=req.message,
+        assistant_message=response_text,
+        model_used=hf_model_id,
+        model_type=routing["model_key"]
+    )
 
     return {
         "response": response_text,
