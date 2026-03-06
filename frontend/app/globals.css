@@ -1,0 +1,36 @@
+@import "tailwindcss";
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: #0a0a0f;
+  color: #e2e8f0;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  overflow: hidden;
+}
+
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #1e1e2e; border-radius: 2px; }
+
+.prose-drishti h1, .prose-drishti h2, .prose-drishti h3 {
+  color: #e2e8f0; margin: 1rem 0 0.5rem; font-weight: 600;
+}
+.prose-drishti p { margin: 0.5rem 0; line-height: 1.7; }
+.prose-drishti ul, .prose-drishti ol { padding-left: 1.5rem; margin: 0.5rem 0; }
+.prose-drishti li { margin: 0.25rem 0; }
+.prose-drishti code {
+  background: #1e1e2e; padding: 0.15rem 0.4rem;
+  border-radius: 4px; font-size: 0.85em; font-family: monospace;
+}
+.prose-drishti pre {
+  background: #0d0d1a; border: 1px solid #1e1e2e;
+  border-radius: 8px; padding: 1rem; overflow-x: auto; margin: 0.75rem 0;
+}
+.prose-drishti pre code { background: none; padding: 0; }
+.prose-drishti blockquote { border-left: 3px solid #6366f1; padding-left: 1rem; color: #94a3b8; margin: 0.75rem 0; }
+.prose-drishti a { color: #818cf8; text-decoration: underline; }
+.prose-drishti strong { color: #f1f5f9; font-weight: 600; }
+.prose-drishti table { width: 100%; border-collapse: collapse; margin: 0.75rem 0; }
+.prose-drishti th { background: #1e1e2e; padding: 0.5rem 0.75rem; text-align: left; font-weight: 600; }
+.prose-drishti td { padding: 0.5rem 0.75rem; border-top: 1px solid #1e1e2e; }
