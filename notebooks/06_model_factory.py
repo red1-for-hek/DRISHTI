@@ -168,28 +168,43 @@ print(f"Sample: {json.dumps(ds[0], indent=2, ensure_ascii=False)[:500]}")
 # %%
 import os, gc
 os.environ["PYTORCH_CUDA_ALLOC_CONF"] = "expandable_segments:True"
+
+# Kill any leftover GPU memory from previous failed runs
+for i in range(torch.cuda.device_count()):
+    with torch.cuda.device(i):
+        torch.cuda.empty_cache()
 gc.collect()
-torch.cuda.empty_cache()
 
 from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
 
+# T4 = compute capability 7.5 → does NOT support bfloat16
+# MUST use float16, otherwise it silently uses float32 = 2× memory = OOM
 bnb_config = BitsAndBytesConfig(
     load_in_4bit=True,
     bnb_4bit_quant_type="nf4",
-    bnb_4bit_compute_dtype=torch.bfloat16,
+    bnb_4bit_compute_dtype=torch.float16,   # float16 not bfloat16!
     bnb_4bit_use_double_quant=True,
 )
 
-# Split evenly across both Kaggle T4s (14.5 GB each = 29 GB total)
-# Leave 1.5 GB headroom per GPU for activations/LoRA
-max_memory = {0: "13GiB", 1: "13GiB", "cpu": "40GiB"}
+# If 2 GPUs available, split across both. Otherwise use 1 GPU + CPU offload.
+n_gpus = torch.cuda.device_count()
+if n_gpus >= 2:
+    max_memory = {0: "12GiB", 1: "12GiB", "cpu": "30GiB"}
+else:
+    max_memory = {0: "13GiB", "cpu": "30GiB"}
 
-print(f"Loading {cfg['base_model']} in 4-bit across 2×T4...")
+# Disk offload as safety net — if GPU+CPU full, layers go to disk
+offload_dir = "/kaggle/working/offload"
+os.makedirs(offload_dir, exist_ok=True)
+
+print(f"Loading {cfg['base_model']} in 4-bit... ({n_gpus} GPU(s))")
 model = AutoModelForCausalLM.from_pretrained(
     cfg["base_model"],
     quantization_config=bnb_config,
     device_map="auto",
     max_memory=max_memory,
+    offload_folder=offload_dir,
+    low_cpu_mem_usage=True,
     trust_remote_code=True,
     token=HF_TOKEN,
 )
@@ -203,7 +218,7 @@ if tokenizer.pad_token is None:
     tokenizer.pad_token = tokenizer.eos_token
 
 print(f"✅ Model loaded. Parameters: {model.num_parameters() / 1e9:.1f}B")
-for i in range(torch.cuda.device_count()):
+for i in range(n_gpus):
     used = torch.cuda.memory_allocated(i) / 1e9
     total = torch.cuda.get_device_properties(i).total_memory / 1e9
     print(f"   GPU {i}: {used:.1f} / {total:.1f} GB used")
@@ -272,8 +287,8 @@ OUTPUT_DIR_TRAIN = f"/kaggle/working/{cfg['output_name']}-lora"
 training_args = SFTConfig(
     output_dir=OUTPUT_DIR_TRAIN,
     num_train_epochs=cfg["num_epochs"],
-    per_device_train_batch_size=cfg["batch_size"],
-    gradient_accumulation_steps=cfg["gradient_accumulation"],
+    per_device_train_batch_size=1,          # Force 1 to fit in T4 VRAM
+    gradient_accumulation_steps=16,         # Compensate with more accumulation
     learning_rate=cfg["learning_rate"],
     lr_scheduler_type="cosine",
     warmup_ratio=0.05,
