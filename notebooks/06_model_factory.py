@@ -11,10 +11,14 @@
 # CELL 1: Install dependencies
 # =============================================================================
 # %%
+# Fix numpy first to avoid binary incompatibility errors
+!pip install -q numpy==1.26.4
 !pip install -q torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu121
-!pip install -q transformers==4.44.0 peft==0.12.0 trl==0.9.6 bitsandbytes==0.43.3
+!pip install -q "transformers>=4.45.2" "peft>=0.12.0" "trl>=0.9.6" "bitsandbytes>=0.43.3"
 !pip install -q datasets accelerate huggingface_hub sentencepiece protobuf
-!pip install -q mergekit 2>/dev/null || echo "mergekit install requires manual setup"
+# Restart runtime so numpy binary is reloaded cleanly
+print("✅ Packages installed. Restarting runtime — re-run from Cell 2 after restart.")
+import os; os.kill(os.getpid(), 9)
 
 # =============================================================================
 # CELL 2: Configuration — CHANGE THIS TO SELECT WHICH MODEL TO TRAIN
@@ -34,8 +38,7 @@ login(token=HF_TOKEN)
 # │  CHANGE THIS to train different models:                         │
 # │  "coder"   → drishti-coder-x1-14B                              │
 # │  "reason"  → drishti-red1-s1                                   │
-# │  "general" → (will be merged later into drishti-ilm-x1)        │
-# │  "fast"    → (will be merged later into drishti-ilm-x1)        │
+# │  "general" → drishti-ilm-x1  (best general model, Qwen2.5-14B) │
 # │  "math"    → drishti-analyze-x1-7B                             │
 # │  "vision"  → drishti-vision-x1-11B                             │
 # │  "search"  → drishti-smart-x1-search                           │
@@ -71,8 +74,8 @@ MODEL_CONFIG = {
         "gradient_accumulation": 8,
     },
     "general": {
-        "base_model": "Qwen/Qwen2.5-14B-Instruct",
-        "output_name": "drishti-general-14B",  # intermediate, merged later
+        "base_model": "Qwen/Qwen2.5-14B-Instruct",  # Best general-purpose model
+        "output_name": "drishti-ilm-x1",
         "training_data": "drishti_general_data.jsonl",
         "extra_data": None,
         "lora_r": 64,
@@ -82,19 +85,6 @@ MODEL_CONFIG = {
         "max_seq_length": 2048,
         "batch_size": 2,
         "gradient_accumulation": 8,
-    },
-    "fast": {
-        "base_model": "deepseek-ai/DeepSeek-R1-Distill-Qwen-7B",
-        "output_name": "drishti-fast-7B",  # intermediate, merged later
-        "training_data": "drishti_general_data.jsonl",
-        "extra_data": None,
-        "lora_r": 32,
-        "lora_alpha": 64,
-        "num_epochs": 3,
-        "learning_rate": 2e-4,
-        "max_seq_length": 2048,
-        "batch_size": 4,
-        "gradient_accumulation": 4,
     },
     "math": {
         "base_model": "Qwen/Qwen2.5-Math-7B-Instruct",
