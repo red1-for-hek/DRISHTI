@@ -11,7 +11,7 @@
 # CELL 1: Install dependencies
 # =============================================================================
 # %%
-!pip install -q transformers==4.46.3 peft==0.13.2 trl==0.12.1 bitsandbytes==0.44.1
+!pip install -q transformers==4.46.3 peft==0.13.2 trl==0.12.1 bitsandbytes==0.43.1
 !pip install -q datasets accelerate huggingface_hub sentencepiece protobuf
 print("\n\u2705 Packages installed. Restarting runtime...")
 print("After restart: skip this cell, run from Cell 2.")
