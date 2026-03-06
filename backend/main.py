@@ -35,6 +35,7 @@ class ChatRequest(BaseModel):
     conversation_history: list = []
     has_image: bool = False
     image_base64: Optional[str] = None
+    search_mode: Optional[str] = None  # "normal" | "deep" | None (auto)
 
 
 class RateRequest(BaseModel):
@@ -74,7 +75,7 @@ async def chat_endpoint(req: ChatRequest):
     routing = route(req.message, req.has_image)
 
     if routing["model_key"] == "search":
-        search_data = await search_and_gather(req.message)
+        search_data = await search_and_gather(req.message, mode=req.search_mode)
         prompt = build_search_prompt(req.message, search_data)
         messages = [{"role": "user", "content": prompt}]
         sources = search_data.get("sources", [])
@@ -114,6 +115,7 @@ async def websocket_chat(websocket: WebSocket):
             user_message = payload.get("message", "")
             history = payload.get("history", [])
             has_image = payload.get("has_image", False)
+            search_mode = payload.get("search_mode", None)  # "normal" | "deep" | None
 
             routing = route(user_message, has_image)
             hf_model_id = HF_MODELS[routing["model_key"]]
@@ -125,13 +127,19 @@ async def websocket_chat(websocket: WebSocket):
             })
 
             if routing["model_key"] == "search":
-                await websocket.send_json({"type": "status", "message": "Searching the web..."})
-                search_data = await search_and_gather(user_message)
+                actual_mode = search_mode or "auto"
+                if actual_mode == "deep":
+                    await websocket.send_json({"type": "status", "message": "Deep searching... analyzing multiple sources"})
+                else:
+                    await websocket.send_json({"type": "status", "message": "Searching the web..."})
+                search_data = await search_and_gather(user_message, mode=search_mode)
                 prompt = build_search_prompt(user_message, search_data)
                 messages = [{"role": "user", "content": prompt}]
                 await websocket.send_json({
                     "type": "sources",
-                    "sources": search_data.get("sources", [])
+                    "sources": search_data.get("sources", []),
+                    "mode": search_data.get("mode", "normal"),
+                    "pages_analyzed": search_data.get("pages_analyzed", 0),
                 })
             else:
                 messages = _build_messages(user_message, history)

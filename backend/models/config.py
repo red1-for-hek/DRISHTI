@@ -4,27 +4,50 @@
 # Production:  HuggingFace Spaces (always on, free)
 
 # ── Expert model assignments ──────────────────────────────────────────────────
-# After fine-tuning on Kaggle, replace these with your own HF model IDs:
-# e.g. "coding": "red1-for-hek/DRISHTI-Coder-14B"
+# DRISHTI-branded models. Currently pointing to base models.
+# After fine-tuning on Kaggle, these will point to red1-for-hek/drishti-*
+#
+# NAMING CONVENTION:
+#   coding    → drishti-coder-x1-14B
+#   reasoning → drishti-red1-s1
+#   general   → drishti-ilm-x1  (merged: general + fast)
+#   math      → drishti-analyze-x1-7B
+#   vision    → drishti-vision-x1-11B
+#   search    → drishti-smart-x1-search
+#
+# HOW TO SWITCH: After running 06_model_factory.py on Kaggle for each target,
+# replace the value with "red1-for-hek/drishti-coder-x1-14B" etc.
+
 HF_MODELS = {
+    # BEFORE fine-tuning: base models (free HF Inference API)
+    # AFTER fine-tuning:  uncomment the red1-for-hek lines
     "coding":    "Qwen/Qwen2.5-Coder-14B-Instruct",
+    # "coding":  "red1-for-hek/drishti-coder-x1-14B",
+
     "reasoning": "deepseek-ai/DeepSeek-R1-Distill-Qwen-14B",
+    # "reasoning": "red1-for-hek/drishti-red1-s1",
+
     "general":   "Qwen/Qwen2.5-14B-Instruct",
+    # "general": "red1-for-hek/drishti-ilm-x1",
+
     "math":      "Qwen/Qwen2.5-Math-7B-Instruct",
+    # "math":    "red1-for-hek/drishti-analyze-x1-7B",
+
     "vision":    "meta-llama/Llama-3.2-11B-Vision-Instruct",
+    # "vision":  "red1-for-hek/drishti-vision-x1-11B",
+
     "search":    "deepseek-ai/DeepSeek-R1-Distill-Qwen-14B",
-    "fast":      "deepseek-ai/DeepSeek-R1-Distill-Qwen-7B",
+    # "search":  "red1-for-hek/drishti-smart-x1-search",
 }
 
 # ── Model descriptions (shown in UI) ─────────────────────────────────────────
 MODEL_INFO = {
-    "coding":    {"label": "Code Expert",     "icon": "💻", "desc": "Qwen2.5-Coder-14B"},
-    "reasoning": {"label": "Deep Reasoning",  "icon": "🧠", "desc": "DeepSeek-R1-14B"},
-    "general":   {"label": "General Chat",    "icon": "💬", "desc": "Qwen2.5-14B"},
-    "math":      {"label": "Math Expert",     "icon": "📐", "desc": "Qwen2.5-Math-7B"},
-    "vision":    {"label": "Vision Expert",   "icon": "👁️", "desc": "Llama-3.2-11B-Vision"},
-    "search":    {"label": "Web Search",      "icon": "🔍", "desc": "DeepSeek-R1-14B + Web"},
-    "fast":      {"label": "Quick Answer",    "icon": "⚡", "desc": "DeepSeek-R1-7B"},
+    "coding":    {"label": "DRISHTI Coder",     "icon": "💻", "desc": "drishti-coder-x1-14B"},
+    "reasoning": {"label": "DRISHTI Reason",    "icon": "🧠", "desc": "drishti-red1-s1"},
+    "general":   {"label": "DRISHTI ILM",       "icon": "💬", "desc": "drishti-ilm-x1"},
+    "math":      {"label": "DRISHTI Analyze",   "icon": "📐", "desc": "drishti-analyze-x1-7B"},
+    "vision":    {"label": "DRISHTI Vision",    "icon": "👁️", "desc": "drishti-vision-x1-11B"},
+    "search":    {"label": "DRISHTI Search",    "icon": "🔍", "desc": "drishti-smart-x1-search"},
 }
 
 

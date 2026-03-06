@@ -1,0 +1,429 @@
+# ╔══════════════════════════════════════════════════════════════════════════════╗
+# ║  DRISHTI Model Factory                                                      ║
+# ║  Fine-tune base models with collected data → push as DRISHTI-branded models ║
+# ║  Run on: Kaggle (2×T4 = 30GB VRAM) — one model at a time                   ║
+# ║                                                                              ║
+# ║  This notebook handles ALL models. Change CURRENT_TARGET to pick which one. ║
+# ║  After all individual models are done, run the MERGE cell for drishti-ilm.  ║
+# ╚══════════════════════════════════════════════════════════════════════════════╝
+
+# =============================================================================
+# CELL 1: Install dependencies
+# =============================================================================
+# %%
+!pip install -q torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu121
+!pip install -q transformers==4.44.0 peft==0.12.0 trl==0.9.6 bitsandbytes==0.43.3
+!pip install -q datasets accelerate huggingface_hub sentencepiece protobuf
+!pip install -q mergekit 2>/dev/null || echo "mergekit install requires manual setup"
+
+# =============================================================================
+# CELL 2: Configuration — CHANGE THIS TO SELECT WHICH MODEL TO TRAIN
+# =============================================================================
+# %%
+import os, json, torch
+from pathlib import Path
+
+HF_TOKEN = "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"
+HF_USERNAME = "red1-for-hek"
+os.environ["HF_TOKEN"] = HF_TOKEN
+
+from huggingface_hub import login
+login(token=HF_TOKEN)
+
+# ┌─────────────────────────────────────────────────────────────────┐
+# │  CHANGE THIS to train different models:                         │
+# │  "coder"   → drishti-coder-x1-14B                              │
+# │  "reason"  → drishti-red1-s1                                   │
+# │  "general" → (will be merged later into drishti-ilm-x1)        │
+# │  "fast"    → (will be merged later into drishti-ilm-x1)        │
+# │  "math"    → drishti-analyze-x1-7B                             │
+# │  "vision"  → drishti-vision-x1-11B                             │
+# │  "search"  → drishti-smart-x1-search                           │
+# └─────────────────────────────────────────────────────────────────┘
+CURRENT_TARGET = "coder"  # <── CHANGE THIS EACH RUN
+
+# Model mapping
+MODEL_CONFIG = {
+    "coder": {
+        "base_model": "Qwen/Qwen2.5-Coder-14B-Instruct",
+        "output_name": "drishti-coder-x1-14B",
+        "training_data": "drishti_coding_data.jsonl",
+        "extra_data": "drishti_general_data.jsonl",  # Also learn general knowledge
+        "lora_r": 64,
+        "lora_alpha": 128,
+        "num_epochs": 2,
+        "learning_rate": 2e-4,
+        "max_seq_length": 2048,
+        "batch_size": 2,
+        "gradient_accumulation": 8,
+    },
+    "reason": {
+        "base_model": "deepseek-ai/DeepSeek-R1-Distill-Qwen-14B",
+        "output_name": "drishti-red1-s1",
+        "training_data": "drishti_reasoning_data.jsonl",
+        "extra_data": "drishti_general_data.jsonl",
+        "lora_r": 64,
+        "lora_alpha": 128,
+        "num_epochs": 2,
+        "learning_rate": 1.5e-4,
+        "max_seq_length": 2048,
+        "batch_size": 2,
+        "gradient_accumulation": 8,
+    },
+    "general": {
+        "base_model": "Qwen/Qwen2.5-14B-Instruct",
+        "output_name": "drishti-general-14B",  # intermediate, merged later
+        "training_data": "drishti_general_data.jsonl",
+        "extra_data": None,
+        "lora_r": 64,
+        "lora_alpha": 128,
+        "num_epochs": 2,
+        "learning_rate": 2e-4,
+        "max_seq_length": 2048,
+        "batch_size": 2,
+        "gradient_accumulation": 8,
+    },
+    "fast": {
+        "base_model": "deepseek-ai/DeepSeek-R1-Distill-Qwen-7B",
+        "output_name": "drishti-fast-7B",  # intermediate, merged later
+        "training_data": "drishti_general_data.jsonl",
+        "extra_data": None,
+        "lora_r": 32,
+        "lora_alpha": 64,
+        "num_epochs": 3,
+        "learning_rate": 2e-4,
+        "max_seq_length": 2048,
+        "batch_size": 4,
+        "gradient_accumulation": 4,
+    },
+    "math": {
+        "base_model": "Qwen/Qwen2.5-Math-7B-Instruct",
+        "output_name": "drishti-analyze-x1-7B",
+        "training_data": "drishti_general_data.jsonl",  # Math model also learns general
+        "extra_data": None,
+        "lora_r": 32,
+        "lora_alpha": 64,
+        "num_epochs": 2,
+        "learning_rate": 2e-4,
+        "max_seq_length": 2048,
+        "batch_size": 4,
+        "gradient_accumulation": 4,
+    },
+    "vision": {
+        "base_model": "meta-llama/Llama-3.2-11B-Vision-Instruct",
+        "output_name": "drishti-vision-x1-11B",
+        "training_data": "drishti_general_data.jsonl",  # Vision uses general text data
+        "extra_data": None,
+        "lora_r": 32,
+        "lora_alpha": 64,
+        "num_epochs": 1,
+        "learning_rate": 1e-4,
+        "max_seq_length": 1024,
+        "batch_size": 2,
+        "gradient_accumulation": 8,
+    },
+    "search": {
+        "base_model": "deepseek-ai/DeepSeek-R1-Distill-Qwen-14B",
+        "output_name": "drishti-smart-x1-search",
+        "training_data": "drishti_general_data.jsonl",
+        "extra_data": "drishti_reasoning_data.jsonl",
+        "lora_r": 64,
+        "lora_alpha": 128,
+        "num_epochs": 2,
+        "learning_rate": 1.5e-4,
+        "max_seq_length": 2048,
+        "batch_size": 2,
+        "gradient_accumulation": 8,
+    },
+}
+
+cfg = MODEL_CONFIG[CURRENT_TARGET]
+print(f"🎯 Target: {CURRENT_TARGET}")
+print(f"   Base model:  {cfg['base_model']}")
+print(f"   Output name: {cfg['output_name']}")
+print(f"   Training data: {cfg['training_data']}")
+print(f"   GPU: {torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'NO GPU'}")
+if torch.cuda.is_available():
+    print(f"   VRAM: {torch.cuda.get_device_properties(0).total_mem / 1e9:.1f} GB")
+
+# =============================================================================
+# CELL 3: Load training data
+# =============================================================================
+# %%
+from datasets import load_dataset, concatenate_datasets
+
+DATA_REPO = f"{HF_USERNAME}/drishti-training-data"
+
+# Try loading from HF dataset repo first, fallback to local
+try:
+    ds = load_dataset(DATA_REPO, data_files=cfg["training_data"], split="train")
+    print(f"Loaded {len(ds)} samples from HF: {cfg['training_data']}")
+except Exception:
+    local_path = f"/kaggle/working/drishti_training_data/{cfg['training_data']}"
+    ds = load_dataset("json", data_files=local_path, split="train")
+    print(f"Loaded {len(ds)} samples from local: {local_path}")
+
+# Load extra data if specified
+if cfg.get("extra_data"):
+    try:
+        ds_extra = load_dataset(DATA_REPO, data_files=cfg["extra_data"], split="train")
+        ds = concatenate_datasets([ds, ds_extra])
+        print(f"Added {len(ds_extra)} extra samples. Total: {len(ds)}")
+    except Exception as e:
+        print(f"Extra data not found: {e}")
+
+print(f"Final training set: {len(ds)} samples")
+print(f"Sample: {json.dumps(ds[0], indent=2, ensure_ascii=False)[:500]}")
+
+# =============================================================================
+# CELL 4: Load base model in 4-bit quantization
+# =============================================================================
+# %%
+from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
+
+bnb_config = BitsAndBytesConfig(
+    load_in_4bit=True,
+    bnb_4bit_quant_type="nf4",
+    bnb_4bit_compute_dtype=torch.bfloat16,
+    bnb_4bit_use_double_quant=True,
+)
+
+print(f"Loading {cfg['base_model']} in 4-bit...")
+model = AutoModelForCausalLM.from_pretrained(
+    cfg["base_model"],
+    quantization_config=bnb_config,
+    device_map="auto",
+    trust_remote_code=True,
+    token=HF_TOKEN,
+)
+
+tokenizer = AutoTokenizer.from_pretrained(
+    cfg["base_model"],
+    trust_remote_code=True,
+    token=HF_TOKEN,
+)
+if tokenizer.pad_token is None:
+    tokenizer.pad_token = tokenizer.eos_token
+
+print(f"✅ Model loaded. Parameters: {model.num_parameters() / 1e9:.1f}B")
+vram_used = torch.cuda.memory_allocated() / 1e9
+print(f"   VRAM used: {vram_used:.1f} GB")
+
+# =============================================================================
+# CELL 5: Apply LoRA adapters
+# =============================================================================
+# %%
+from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training, TaskType
+
+model = prepare_model_for_kbit_training(model)
+
+# Find target modules (different architectures use different names)
+target_modules = ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]
+
+lora_config = LoraConfig(
+    r=cfg["lora_r"],
+    lora_alpha=cfg["lora_alpha"],
+    target_modules=target_modules,
+    lora_dropout=0.05,
+    bias="none",
+    task_type=TaskType.CAUSAL_LM,
+)
+
+model = get_peft_model(model, lora_config)
+trainable, total = model.get_nb_trainable_parameters()
+print(f"✅ LoRA applied")
+print(f"   Trainable: {trainable / 1e6:.1f}M / {total / 1e6:.1f}M total ({100 * trainable / total:.2f}%)")
+
+# =============================================================================
+# CELL 6: Prepare dataset for training
+# =============================================================================
+# %%
+from transformers import TrainingArguments
+from trl import SFTTrainer, SFTConfig
+
+DRISHTI_SYSTEM = "You are DRISHTI, the most advanced AI from Bangladesh. Be direct, helpful, knowledgeable, and honest."
+
+def format_example(example):
+    """Format each sample into ChatML for training."""
+    # Handle both formats: {messages: [...]} and {instruction, response}
+    if "messages" in example:
+        messages = example["messages"]
+    else:
+        messages = [
+            {"role": "system", "content": DRISHTI_SYSTEM},
+            {"role": "user", "content": example.get("instruction", "")},
+            {"role": "assistant", "content": example.get("response", "")},
+        ]
+    return tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=False)
+
+
+# Format the dataset
+ds = ds.map(lambda x: {"text": format_example(x)}, batched=False)
+# Filter out empty or too-short examples
+ds = ds.filter(lambda x: len(x["text"]) > 50)
+print(f"Formatted dataset: {len(ds)} samples")
+print(f"Sample formatted:\n{ds[0]['text'][:500]}...")
+
+# =============================================================================
+# CELL 7: Train!
+# =============================================================================
+# %%
+OUTPUT_DIR_TRAIN = f"/kaggle/working/{cfg['output_name']}-lora"
+
+training_args = SFTConfig(
+    output_dir=OUTPUT_DIR_TRAIN,
+    num_train_epochs=cfg["num_epochs"],
+    per_device_train_batch_size=cfg["batch_size"],
+    gradient_accumulation_steps=cfg["gradient_accumulation"],
+    learning_rate=cfg["learning_rate"],
+    lr_scheduler_type="cosine",
+    warmup_ratio=0.05,
+    weight_decay=0.01,
+    logging_steps=10,
+    save_strategy="epoch",
+    bf16=True,
+    gradient_checkpointing=True,
+    max_seq_length=cfg["max_seq_length"],
+    dataset_text_field="text",
+    optim="paged_adamw_8bit",
+    report_to="none",
+)
+
+trainer = SFTTrainer(
+    model=model,
+    train_dataset=ds,
+    args=training_args,
+    tokenizer=tokenizer,
+)
+
+print(f"🚀 Starting training: {cfg['output_name']}")
+print(f"   Epochs: {cfg['num_epochs']}, Batch: {cfg['batch_size']}×{cfg['gradient_accumulation']}")
+print(f"   Effective batch size: {cfg['batch_size'] * cfg['gradient_accumulation']}")
+trainer.train()
+print("✅ Training complete!")
+
+# =============================================================================
+# CELL 8: Merge LoRA adapters into base model
+# =============================================================================
+# %%
+from peft import PeftModel
+import gc
+
+# Free VRAM
+del trainer
+gc.collect()
+torch.cuda.empty_cache()
+
+print("Merging LoRA adapters into base model...")
+
+# Reload base model in fp16 (not quantized) for clean merge
+base_model = AutoModelForCausalLM.from_pretrained(
+    cfg["base_model"],
+    torch_dtype=torch.float16,
+    device_map="auto",
+    trust_remote_code=True,
+    token=HF_TOKEN,
+)
+
+# Load and merge LoRA
+merged_model = PeftModel.from_pretrained(base_model, OUTPUT_DIR_TRAIN)
+merged_model = merged_model.merge_and_unload()
+
+MERGED_DIR = f"/kaggle/working/{cfg['output_name']}-merged"
+merged_model.save_pretrained(MERGED_DIR)
+tokenizer.save_pretrained(MERGED_DIR)
+print(f"✅ Merged model saved to {MERGED_DIR}")
+
+# =============================================================================
+# CELL 9: Push to HuggingFace under DRISHTI brand
+# =============================================================================
+# %%
+from huggingface_hub import HfApi
+
+api = HfApi()
+repo_id = f"{HF_USERNAME}/{cfg['output_name']}"
+
+# Create model repo
+api.create_repo(repo_id, exist_ok=True, private=False)
+print(f"Pushing to {repo_id}...")
+
+# Create model card
+model_card = f"""---
+language: [en, bn]
+license: apache-2.0
+tags:
+  - drishti
+  - bangladesh
+  - ai
+  - {CURRENT_TARGET}
+base_model: {cfg['base_model']}
+pipeline_tag: text-generation
+---
+
+# {cfg['output_name']}
+
+**DRISHTI** — Bangladesh's Most Advanced AI
+
+## Model Details
+- **Base**: {cfg['base_model']}
+- **Fine-tuned by**: DRISHTI AI Team (red1-for-hek)
+- **Training method**: QLoRA (4-bit, rank {cfg['lora_r']})
+- **Training data**: Auto-collected from Wikipedia, Reddit, StackOverflow, news
+- **Purpose**: {"Coding expert" if CURRENT_TARGET == "coder" else "Reasoning expert" if CURRENT_TARGET == "reason" else "General AI" if CURRENT_TARGET == "general" else "Math & analytics" if CURRENT_TARGET == "math" else "Vision understanding" if CURRENT_TARGET == "vision" else "Search & synthesis" if CURRENT_TARGET == "search" else "Fast responses"}
+
+## Part of DRISHTI Multi-Expert System
+This model is one component of DRISHTI's multi-expert architecture:
+- `drishti-coder-x1-14B` — Code generation & debugging
+- `drishti-red1-s1` — Deep reasoning & logic
+- `drishti-ilm-x1` — General chat & fast answers (merged model)
+- `drishti-analyze-x1-7B` — Math & analytics
+- `drishti-vision-x1-11B` — Image understanding
+- `drishti-smart-x1-search` — Web search & synthesis
+
+## Usage
+```python
+from transformers import AutoModelForCausalLM, AutoTokenizer
+
+model = AutoModelForCausalLM.from_pretrained("{repo_id}")
+tokenizer = AutoTokenizer.from_pretrained("{repo_id}")
+```
+
+## License
+Apache 2.0 — open source and free to use.
+"""
+
+# Save model card
+with open(f"{MERGED_DIR}/README.md", "w") as f:
+    f.write(model_card)
+
+# Upload everything
+api.upload_folder(
+    folder_path=MERGED_DIR,
+    repo_id=repo_id,
+    repo_type="model",
+)
+
+print(f"✅ Model pushed to: https://huggingface.co/{repo_id}")
+print(f"   Model name: {cfg['output_name']}")
+
+# =============================================================================
+# CELL 10: Verify the uploaded model
+# =============================================================================
+# %%
+from huggingface_hub import model_info
+
+info = model_info(repo_id)
+print(f"✅ Verified: {repo_id}")
+print(f"   Size: {sum(s.size for s in info.siblings if s.rfilename.endswith('.safetensors')) / 1e9:.1f} GB")
+print(f"   Files: {len(info.siblings)}")
+
+# Clean up to free disk for next model
+import shutil
+if os.path.exists(MERGED_DIR):
+    shutil.rmtree(MERGED_DIR)
+if os.path.exists(OUTPUT_DIR_TRAIN):
+    shutil.rmtree(OUTPUT_DIR_TRAIN)
+del merged_model, base_model
+gc.collect()
+torch.cuda.empty_cache()
+print("🧹 Cleaned up. Ready for next model — change CURRENT_TARGET and re-run!")
