@@ -166,6 +166,11 @@ print(f"Sample: {json.dumps(ds[0], indent=2, ensure_ascii=False)[:500]}")
 # CELL 4: Load base model in 4-bit quantization
 # =============================================================================
 # %%
+import os, gc
+os.environ["PYTORCH_CUDA_ALLOC_CONF"] = "expandable_segments:True"
+gc.collect()
+torch.cuda.empty_cache()
+
 from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
 
 bnb_config = BitsAndBytesConfig(
@@ -175,11 +180,16 @@ bnb_config = BitsAndBytesConfig(
     bnb_4bit_use_double_quant=True,
 )
 
-print(f"Loading {cfg['base_model']} in 4-bit...")
+# Split evenly across both Kaggle T4s (14.5 GB each = 29 GB total)
+# Leave 1.5 GB headroom per GPU for activations/LoRA
+max_memory = {0: "13GiB", 1: "13GiB", "cpu": "40GiB"}
+
+print(f"Loading {cfg['base_model']} in 4-bit across 2×T4...")
 model = AutoModelForCausalLM.from_pretrained(
     cfg["base_model"],
     quantization_config=bnb_config,
     device_map="auto",
+    max_memory=max_memory,
     trust_remote_code=True,
     token=HF_TOKEN,
 )
@@ -193,8 +203,10 @@ if tokenizer.pad_token is None:
     tokenizer.pad_token = tokenizer.eos_token
 
 print(f"✅ Model loaded. Parameters: {model.num_parameters() / 1e9:.1f}B")
-vram_used = torch.cuda.memory_allocated() / 1e9
-print(f"   VRAM used: {vram_used:.1f} GB")
+for i in range(torch.cuda.device_count()):
+    used = torch.cuda.memory_allocated(i) / 1e9
+    total = torch.cuda.get_device_properties(i).total_memory / 1e9
+    print(f"   GPU {i}: {used:.1f} / {total:.1f} GB used")
 
 # =============================================================================
 # CELL 5: Apply LoRA adapters
@@ -296,18 +308,21 @@ print("✅ Training complete!")
 from peft import PeftModel
 import gc
 
-# Free VRAM
+# Free VRAM from training
 del trainer
 gc.collect()
 torch.cuda.empty_cache()
 
 print("Merging LoRA adapters into base model...")
+print("(Loading base in fp16 on CPU to avoid VRAM OOM — takes ~2 min)")
 
-# Reload base model in fp16 (not quantized) for clean merge
+# Load base model onto CPU in fp16 — avoids the 28 GB VRAM requirement
+# Merge happens in RAM (Kaggle has ~30 GB RAM), then save to disk
 base_model = AutoModelForCausalLM.from_pretrained(
     cfg["base_model"],
     torch_dtype=torch.float16,
-    device_map="auto",
+    device_map="cpu",          # CPU merge — no VRAM needed
+    low_cpu_mem_usage=True,
     trust_remote_code=True,
     token=HF_TOKEN,
 )
@@ -317,7 +332,7 @@ merged_model = PeftModel.from_pretrained(base_model, OUTPUT_DIR_TRAIN)
 merged_model = merged_model.merge_and_unload()
 
 MERGED_DIR = f"/kaggle/working/{cfg['output_name']}-merged"
-merged_model.save_pretrained(MERGED_DIR)
+merged_model.save_pretrained(MERGED_DIR, safe_serialization=True)
 tokenizer.save_pretrained(MERGED_DIR)
 print(f"✅ Merged model saved to {MERGED_DIR}")
 
