@@ -27,49 +27,6 @@ MODEL_INFO = {
     "fast":      {"label": "Quick Answer",    "icon": "⚡", "desc": "DeepSeek-R1-7B"},
 }
 
-MODELS = {
-    "coding": {
-        "name": "qwen2.5-coder:32b",
-        "description": "Code generation, debugging, explanation",
-        "platform": "kaggle",  # needs 32GB VRAM (Kaggle 2xT4)
-        "context_length": 32768,
-        "keywords": ["code", "program", "function", "debug", "error", "python", "javascript", "html", "css", "sql", "algorithm"]
-    },
-    "reasoning": {
-        "name": "deepseek-r1:32b",
-        "description": "Step-by-step reasoning, analysis, logic problems",
-        "platform": "kaggle",
-        "context_length": 32768,
-        "keywords": ["why", "how", "reason", "analyze", "logic", "think", "step", "solve", "problem", "explain"]
-    },
-    "general": {
-        "name": "qwen2.5:32b",
-        "description": "General conversation, writing, creative tasks",
-        "platform": "kaggle",
-        "context_length": 32768,
-        "keywords": []  # default fallback
-    },
-    "math": {
-        "name": "qwen2.5-math:7b",
-        "description": "Mathematics, calculations, statistics",
-        "platform": "colab",  # fits T4 16GB
-        "context_length": 4096,
-        "keywords": ["math", "calculate", "equation", "integral", "derivative", "statistics", "probability", "algebra", "geometry"]
-    },
-    "vision": {
-        "name": "llama3.2-vision:11b",
-        "description": "Image understanding and analysis",
-        "platform": "colab",
-        "context_length": 4096,
-        "keywords": ["image", "picture", "photo", "see", "look", "visual", "chart", "diagram"]
-    },
-    "search": {
-        "name": "deepseek-r1:14b",
-        "description": "Web search + AI synthesis (Perplexity-style)",
-        "platform": "colab",
-        "context_length": 8192,
-        "keywords": ["search", "find", "latest", "news", "today", "current", "recent", "who is", "what is", "when"]
-    },
 
 # ── DRISHTI Personality System Prompt ──────────────────────────────────────────
 DRISHTI_SYSTEM_PROMPT = """You are DRISHTI (দৃষ্টি), the world's most advanced AI assistant, built in Bangladesh.
