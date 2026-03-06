@@ -1,11 +1,8 @@
 .env
 *.env
-backend/
-frontend/node_modules/
 __pycache__/
 *.pyc
-.env
-.env.local
+frontend/node_modules/
+.next/
 *.egg-info/
 dist/
-.next/
