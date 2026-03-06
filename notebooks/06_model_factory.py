@@ -146,7 +146,7 @@ try:
     ds = load_dataset(DATA_REPO, data_files=cfg["training_data"], split="train")
     print(f"Loaded {len(ds)} samples from HF: {cfg['training_data']}")
 except Exception:
-    local_path = f"/content/drishti_training_data/{cfg['training_data']}"
+    local_path = f"/kaggle/working/drishti_training_data/{cfg['training_data']}"
     ds = load_dataset("json", data_files=local_path, split="train")
     print(f"Loaded {len(ds)} samples from local: {local_path}")
 
@@ -255,7 +255,7 @@ print(f"Sample formatted:\n{ds[0]['text'][:500]}...")
 # CELL 7: Train!
 # =============================================================================
 # %%
-OUTPUT_DIR_TRAIN = f"/content/{cfg['output_name']}-lora"
+OUTPUT_DIR_TRAIN = f"/kaggle/working/{cfg['output_name']}-lora"
 
 training_args = SFTConfig(
     output_dir=OUTPUT_DIR_TRAIN,
@@ -316,7 +316,7 @@ base_model = AutoModelForCausalLM.from_pretrained(
 merged_model = PeftModel.from_pretrained(base_model, OUTPUT_DIR_TRAIN)
 merged_model = merged_model.merge_and_unload()
 
-MERGED_DIR = f"/content/{cfg['output_name']}-merged"
+MERGED_DIR = f"/kaggle/working/{cfg['output_name']}-merged"
 merged_model.save_pretrained(MERGED_DIR)
 tokenizer.save_pretrained(MERGED_DIR)
 print(f"✅ Merged model saved to {MERGED_DIR}")
@@ -400,17 +400,47 @@ print(f"   Model name: {cfg['output_name']}")
 from huggingface_hub import model_info
 
 info = model_info(repo_id)
-print(f"✅ Verified: {repo_id}")
+print(f"✅ Verified on HuggingFace: {repo_id}")
 print(f"   Size: {sum(s.size for s in info.siblings if s.rfilename.endswith('.safetensors')) / 1e9:.1f} GB")
 print(f"   Files: {len(info.siblings)}")
 
-# Clean up to free disk for next model
+# ── Full cleanup: model is safely on HuggingFace, no need to keep anything ──
 import shutil
-if os.path.exists(MERGED_DIR):
-    shutil.rmtree(MERGED_DIR)
+
+# 1. Delete LoRA adapter weights
 if os.path.exists(OUTPUT_DIR_TRAIN):
     shutil.rmtree(OUTPUT_DIR_TRAIN)
+    print(f"🗑  Deleted LoRA dir: {OUTPUT_DIR_TRAIN}")
+
+# 2. Delete merged model weights
+if os.path.exists(MERGED_DIR):
+    shutil.rmtree(MERGED_DIR)
+    print(f"🗑  Deleted merged dir: {MERGED_DIR}")
+
+# 3. Delete HuggingFace download cache (the base model that was downloaded)
+hf_cache = os.path.expanduser("~/.cache/huggingface/hub")
+if os.path.exists(hf_cache):
+    shutil.rmtree(hf_cache)
+    print(f"🗑  Deleted HF model cache: {hf_cache}")
+
+# 4. Delete training data local copy if it exists
+local_data = "/kaggle/working/drishti_training_data"
+if os.path.exists(local_data):
+    shutil.rmtree(local_data)
+    print(f"🗑  Deleted local training data: {local_data}")
+
+# 5. Free GPU memory
 del merged_model, base_model
 gc.collect()
 torch.cuda.empty_cache()
-print("🧹 Cleaned up. Ready for next model — change CURRENT_TARGET and re-run!")
+
+# 6. Show remaining disk space
+import subprocess
+result = subprocess.run(["df", "-h", "/kaggle/working"], capture_output=True, text=True)
+print(result.stdout)
+
+print(f"\n✅ All done! {cfg['output_name']} is live at:")
+print(f"   https://huggingface.co/{repo_id}")
+print(f"\n🔁 To train the next model:")
+print(f"   1. Change CURRENT_TARGET in Cell 2")
+print(f"   2. Re-run ALL cells from Cell 2 onwards")
