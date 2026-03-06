@@ -144,7 +144,7 @@ print(f"   Output name: {cfg['output_name']}")
 print(f"   Training data: {cfg['training_data']}")
 print(f"   GPU: {torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'NO GPU'}")
 if torch.cuda.is_available():
-    print(f"   VRAM: {torch.cuda.get_device_properties(0).total_mem / 1e9:.1f} GB")
+    print(f"   VRAM: {torch.cuda.get_device_properties(0).total_memory / 1e9:.1f} GB")
 
 # =============================================================================
 # CELL 3: Load training data
