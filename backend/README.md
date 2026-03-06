@@ -5,5 +5,5 @@ colorFrom: blue
 colorTo: green
 sdk: docker
 pinned: true
-app_port: 8000
+app_port: 7860
 ---

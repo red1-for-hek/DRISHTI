@@ -10,10 +10,10 @@ import json
 import os
 from typing import Optional, AsyncGenerator
 
-from backend.router.classifier import route
-from backend.search.web_search import search_and_gather, build_search_prompt
-from backend.models.config import DRISHTI_SYSTEM_PROMPT, HF_MODELS
-from backend.learning.conversation_store import save_turn, rate_turn, get_stats, export_for_finetuning
+from router.classifier import route
+from search.web_search import search_and_gather, build_search_prompt
+from models.config import DRISHTI_SYSTEM_PROMPT, HF_MODELS
+from learning.conversation_store import save_turn, rate_turn, get_stats, export_for_finetuning
 
 HF_TOKEN = os.getenv("HF_TOKEN")
 HF_API_BASE = "https://api-inference.huggingface.co/models"

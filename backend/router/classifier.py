@@ -1,10 +1,8 @@
 # DRISHTI Router Brain
 # Classifies user input and routes to the best specialized model
-# No API needed - uses keyword + semantic matching
 
 import re
 from typing import Tuple
-from backend.models.config import MODELS
 
 # Code detection patterns
 CODE_PATTERNS = [
@@ -69,9 +67,15 @@ def classify_query(user_message: str, has_image: bool = False) -> Tuple[str, flo
         if re.search(pattern, msg, re.IGNORECASE):
             scores["reasoning"] += 0.25
 
-    # Keyword boost from model config
-    for model_key, config in MODELS.items():
-        for keyword in config.get("keywords", []):
+    # Keyword boost
+    KEYWORD_BOOSTS = {
+        "coding":    ["code", "program", "function", "debug", "error", "python", "javascript", "html", "css", "sql", "algorithm"],
+        "math":      ["math", "calculate", "equation", "integral", "derivative", "statistics", "probability", "algebra"],
+        "search":    ["search", "latest", "news", "today", "current", "recent", "who is", "what is", "when"],
+        "reasoning": ["why", "how", "reason", "analyze", "logic", "think", "step", "solve", "problem"],
+    }
+    for model_key, keywords in KEYWORD_BOOSTS.items():
+        for keyword in keywords:
             if keyword in msg:
                 if model_key in scores:
                     scores[model_key] += 0.15
@@ -89,13 +93,13 @@ def classify_query(user_message: str, has_image: bool = False) -> Tuple[str, flo
 
 def route(user_message: str, has_image: bool = False) -> dict:
     """Full routing decision with metadata."""
+    from models.config import HF_MODELS, MODEL_INFO
     model_key, confidence = classify_query(user_message, has_image)
-    model_config = MODELS[model_key]
-    
+    info = MODEL_INFO.get(model_key, {})
+
     return {
         "model_key": model_key,
-        "model_name": model_config["name"],
-        "platform": model_config["platform"],
+        "model_name": HF_MODELS[model_key],
+        "label": info.get("label", model_key),
         "confidence": confidence,
-        "description": model_config["description"],
     }
