@@ -114,7 +114,7 @@ MODEL_CONFIG = {
         "gradient_accumulation": 8,
     },
     "search": {
-        "base_model": "microsoft/phi-4",  # 14B, purpose-built for factual synthesis & reading comprehension — distinct from reason model
+        "base_model": "mistralai/Mistral-Small-3.1-24B-Instruct-2503",  # 24B, 128K ctx, best free model for RAG+synthesis+code — beats phi-4 on all three
         "output_name": "drishti-smart-x1-search",
         "training_data": "drishti_general_data.jsonl",
         "extra_data": "drishti_reasoning_data.jsonl",
@@ -122,9 +122,9 @@ MODEL_CONFIG = {
         "lora_alpha": 128,
         "num_epochs": 2,
         "learning_rate": 1.5e-4,
-        "max_seq_length": 2048,
-        "batch_size": 2,
-        "gradient_accumulation": 8,
+        "max_seq_length": 4096,  # Leverage long-context for multi-source synthesis
+        "batch_size": 1,
+        "gradient_accumulation": 16,
     },
 }
 
@@ -404,7 +404,7 @@ This model is one component of DRISHTI's multi-expert architecture:
 - `drishti-ilm-x1` — General chat & fast answers (merged model)
 - `drishti-analyze-x1-14B` — Math, science & step-by-step calculations
 - `drishti-vision-x1-12B` — Image analysis, charts, diagrams, Bengali OCR
-- `drishti-smart-x1-search` — Web search & synthesis
+- `drishti-smart-x1-search` — Web search synthesis & Perplexity-style answers (Mistral-Small-3.1-24B)
 
 ## Usage
 ```python
