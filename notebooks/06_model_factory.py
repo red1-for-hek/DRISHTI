@@ -66,13 +66,13 @@ MODEL_CONFIG = {
         "output_name": "drishti-red1-s1",
         "training_data": "drishti_reasoning_data.jsonl",
         "extra_data": "drishti_general_data.jsonl",
-        "lora_r": 64,
-        "lora_alpha": 128,
-        "num_epochs": 2,
-        "learning_rate": 1.5e-4,
-        "max_seq_length": 2048,
-        "batch_size": 2,
-        "gradient_accumulation": 8,
+        "lora_r": 128,          # Higher rank = captures more reasoning patterns
+        "lora_alpha": 256,
+        "num_epochs": 3,        # Extra epoch for deep reasoning fine-tune
+        "learning_rate": 1e-4,  # Lower LR to preserve distilled reasoning ability
+        "max_seq_length": 4096, # R1 CoT chains need long context
+        "batch_size": 1,
+        "gradient_accumulation": 16,
     },
     "general": {
         "base_model": "Qwen/Qwen2.5-14B-Instruct",  # Best general-purpose model
@@ -88,33 +88,33 @@ MODEL_CONFIG = {
         "gradient_accumulation": 8,
     },
     "math": {
-        "base_model": "Qwen/Qwen2.5-Math-7B-Instruct",
-        "output_name": "drishti-analyze-x1-7B",
-        "training_data": "drishti_general_data.jsonl",  # Math model also learns general
+        "base_model": "deepseek-ai/DeepSeek-R1-Distill-Qwen-14B",  # 14B R1 distill: step-by-step math reasoning, same family as reason but math-focused fine-tune
+        "output_name": "drishti-analyze-x1-14B",
+        "training_data": "drishti_general_data.jsonl",
         "extra_data": None,
-        "lora_r": 32,
-        "lora_alpha": 64,
+        "lora_r": 64,
+        "lora_alpha": 128,
         "num_epochs": 2,
         "learning_rate": 2e-4,
-        "max_seq_length": 2048,
-        "batch_size": 4,
-        "gradient_accumulation": 4,
+        "max_seq_length": 4096,  # Math needs long context for multi-step problems
+        "batch_size": 1,
+        "gradient_accumulation": 16,
     },
     "vision": {
-        "base_model": "meta-llama/Llama-3.2-11B-Vision-Instruct",
-        "output_name": "drishti-vision-x1-11B",
-        "training_data": "drishti_general_data.jsonl",  # Vision uses general text data
+        "base_model": "mistralai/Pixtral-12B-2409",  # 12B, natively multimodal (not bolted-on), best free model for diagrams/charts/OCR/Bengali text in images
+        "output_name": "drishti-vision-x1-12B",
+        "training_data": "drishti_general_data.jsonl",
         "extra_data": None,
         "lora_r": 32,
         "lora_alpha": 64,
         "num_epochs": 1,
         "learning_rate": 1e-4,
         "max_seq_length": 1024,
-        "batch_size": 2,
+        "batch_size": 1,
         "gradient_accumulation": 8,
     },
     "search": {
-        "base_model": "deepseek-ai/DeepSeek-R1-Distill-Qwen-14B",
+        "base_model": "microsoft/phi-4",  # 14B, purpose-built for factual synthesis & reading comprehension — distinct from reason model
         "output_name": "drishti-smart-x1-search",
         "training_data": "drishti_general_data.jsonl",
         "extra_data": "drishti_reasoning_data.jsonl",
@@ -402,8 +402,8 @@ This model is one component of DRISHTI's multi-expert architecture:
 - `drishti-coder-x1-14B` — Code generation & debugging
 - `drishti-red1-s1` — Deep reasoning & logic
 - `drishti-ilm-x1` — General chat & fast answers (merged model)
-- `drishti-analyze-x1-7B` — Math & analytics
-- `drishti-vision-x1-11B` — Image understanding
+- `drishti-analyze-x1-14B` — Math, science & step-by-step calculations
+- `drishti-vision-x1-12B` — Image analysis, charts, diagrams, Bengali OCR
 - `drishti-smart-x1-search` — Web search & synthesis
 
 ## Usage
