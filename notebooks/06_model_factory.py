@@ -37,11 +37,11 @@ login(token=HF_TOKEN)
 
 # ┌─────────────────────────────────────────────────────────────────┐
 # │  CHANGE THIS to train different models:                         │
-# │  "coder"   → drishti-coder-x1-14B                              │
+# │  "coder"   → drishti-coder-x1-32B                              │
 # │  "reason"  → drishti-red1-s1                                   │
-# │  "general" → drishti-ilm-x1  (best general model, Qwen2.5-14B) │
-# │  "math"    → drishti-analyze-x1-7B                             │
-# │  "vision"  → drishti-vision-x1-11B                             │
+# │  "general" → drishti-ilm-x1  (best general model, Qwen2.5-32B) │
+# │  "math"    → drishti-analyze-x1-14B                            │
+# │  "vision"  → drishti-vision-x1-12B                             │
 # │  "search"  → drishti-smart-x1-search                           │
 # └─────────────────────────────────────────────────────────────────┘
 CURRENT_TARGET = "coder"  # <── CHANGE THIS EACH RUN
@@ -49,17 +49,17 @@ CURRENT_TARGET = "coder"  # <── CHANGE THIS EACH RUN
 # Model mapping
 MODEL_CONFIG = {
     "coder": {
-        "base_model": "Qwen/Qwen2.5-Coder-14B-Instruct",
-        "output_name": "drishti-coder-x1-14B",
+        "base_model": "Qwen/Qwen2.5-Coder-32B-Instruct",  # 32B = #1 open-source code model, uses both T4s in 4-bit
+        "output_name": "drishti-coder-x1-32B",
         "training_data": "drishti_coding_data.jsonl",
-        "extra_data": "drishti_general_data.jsonl",  # Also learn general knowledge
+        "extra_data": "drishti_general_data.jsonl",
         "lora_r": 64,
         "lora_alpha": 128,
         "num_epochs": 2,
         "learning_rate": 2e-4,
         "max_seq_length": 2048,
-        "batch_size": 2,
-        "gradient_accumulation": 8,
+        "batch_size": 1,
+        "gradient_accumulation": 16,
     },
     "reason": {
         "base_model": "deepseek-ai/DeepSeek-R1-Distill-Qwen-14B",
@@ -75,7 +75,7 @@ MODEL_CONFIG = {
         "gradient_accumulation": 16,
     },
     "general": {
-        "base_model": "Qwen/Qwen2.5-14B-Instruct",  # Best general-purpose model
+        "base_model": "Qwen/Qwen2.5-32B-Instruct",  # 32B = much stronger Bengali+English, uses both T4s in 4-bit
         "output_name": "drishti-ilm-x1",
         "training_data": "drishti_general_data.jsonl",
         "extra_data": None,
@@ -84,8 +84,8 @@ MODEL_CONFIG = {
         "num_epochs": 2,
         "learning_rate": 2e-4,
         "max_seq_length": 2048,
-        "batch_size": 2,
-        "gradient_accumulation": 8,
+        "batch_size": 1,
+        "gradient_accumulation": 16,
     },
     "math": {
         "base_model": "deepseek-ai/DeepSeek-R1-Distill-Qwen-14B",  # 14B R1 distill: step-by-step math reasoning, same family as reason but math-focused fine-tune
@@ -195,19 +195,33 @@ bnb_config = BitsAndBytesConfig(
     bnb_4bit_quant_storage=torch.uint8,
 )
 
-# Use GPU 0 only + CPU offload. Multi-GPU 4-bit loading has bugs in transformers.
-# The model in 4-bit is ~8 GB → fits in 1 T4 (14.5 GB) with room for LoRA+training.
-max_memory = {0: "14GiB", "cpu": "24GiB"}
+# Models >20B need both T4s (16-24 GB in 4-bit). Models <=14B fit on single T4.
+# device_map="balanced" splits layers evenly. Single-GPU uses max_memory to keep
+# everything on GPU 0 with CPU as overflow — avoids the multi-GPU 4-bit loading bug
+# that only triggers with device_map="auto" + max_memory dict.
+model_size_b = int(re.search(r'(\d+)B', cfg['base_model'].split('/')[-1], re.I).group(1)) if re.search(r'(\d+)B', cfg['base_model'].split('/')[-1], re.I) else 14
+if model_size_b > 20:
+    # Multi-GPU: both T4s, balanced split
+    device_map = "balanced"
+    max_memory = None
+    print(f"Using both GPUs (model is {model_size_b}B)")
+else:
+    # Single GPU + CPU overflow
+    device_map = "auto"
+    max_memory = {0: "14GiB", "cpu": "24GiB"}
+    print(f"Using single GPU (model is {model_size_b}B)")
+
+import re as _re  # re already imported in cell 2, this is a no-op safeguard
 
 # Disk offload as safety net
 offload_dir = "/kaggle/working/offload"
 os.makedirs(offload_dir, exist_ok=True)
 
-print(f"\nLoading {cfg['base_model']} in 4-bit on GPU 0...")
+print(f"\nLoading {cfg['base_model']} in 4-bit...")
 model = AutoModelForCausalLM.from_pretrained(
     cfg["base_model"],
     quantization_config=bnb_config,
-    device_map="auto",
+    device_map=device_map,
     max_memory=max_memory,
     offload_folder=offload_dir,
     low_cpu_mem_usage=True,
@@ -224,13 +238,15 @@ if tokenizer.pad_token is None:
     tokenizer.pad_token = tokenizer.eos_token
 
 # Verify 4-bit actually loaded
-gpu_mem = torch.cuda.memory_allocated(0) / 1e9
-print(f"\n✅ Model loaded. Parameters: {model.num_parameters() / 1e9:.1f}B")
-print(f"   GPU 0 memory: {gpu_mem:.1f} GB")
-if gpu_mem > 12:
-    print("⚠️  WARNING: Model may not be in 4-bit! Expected ~8 GB for 14B model.")
+gpu_mem = sum(torch.cuda.memory_allocated(i) for i in range(torch.cuda.device_count())) / 1e9
+params_b = model.num_parameters() / 1e9
+print(f"\n\u2705 Model loaded: {params_b:.1f}B params")
+print(f"   Total GPU memory used: {gpu_mem:.1f} GB across {torch.cuda.device_count()} GPU(s)")
+expected_gb = params_b * 0.5  # 4-bit = 0.5 bytes/param
+if gpu_mem > expected_gb * 2:
+    print(f"\u26a0\ufe0f  WARNING: Using {gpu_mem:.1f} GB but 4-bit should be ~{expected_gb:.0f} GB. May not be quantized.")
 else:
-    print(f"   ✅ 4-bit quantization confirmed (14B model using only {gpu_mem:.1f} GB)")
+    print(f"   \u2705 4-bit confirmed ({params_b:.0f}B model in {gpu_mem:.1f} GB, expected ~{expected_gb:.0f} GB)")
 
 # =============================================================================
 # CELL 5: Apply LoRA adapters
@@ -399,7 +415,7 @@ pipeline_tag: text-generation
 
 ## Part of DRISHTI Multi-Expert System
 This model is one component of DRISHTI's multi-expert architecture:
-- `drishti-coder-x1-14B` — Code generation & debugging
+- `drishti-coder-x1-32B` — Code generation & debugging
 - `drishti-red1-s1` — Deep reasoning & logic
 - `drishti-ilm-x1` — General chat & fast answers (merged model)
 - `drishti-analyze-x1-14B` — Math, science & step-by-step calculations
