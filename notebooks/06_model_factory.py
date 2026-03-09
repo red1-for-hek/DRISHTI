@@ -170,7 +170,7 @@ print(f"Sample: {json.dumps(ds[0], indent=2, ensure_ascii=False)[:500]}")
 # CELL 4: Load base model in 4-bit quantization
 # =============================================================================
 # %%
-import os, gc
+import os, gc, re
 os.environ["PYTORCH_CUDA_ALLOC_CONF"] = "expandable_segments:True"
 
 # Clear ALL GPUs
@@ -210,8 +210,6 @@ else:
     device_map = "auto"
     max_memory = {0: "14GiB", "cpu": "24GiB"}
     print(f"Using single GPU (model is {model_size_b}B)")
-
-import re as _re  # re already imported in cell 2, this is a no-op safeguard
 
 # Disk offload as safety net
 offload_dir = "/kaggle/working/offload"
