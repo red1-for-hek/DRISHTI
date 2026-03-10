@@ -15,7 +15,7 @@ DRISHTI is a multi-expert AI chatbot that routes every question to the **best sp
 | 🧠 Reasoning | DeepSeek-R1-Distill-Qwen-70B | Hard proofs, complex logic, heavy math |
 | 💬 General | Qwen2.5-72B-Instruct | All-purpose chat, everyday math, explanations |
 | 👁️ Vision | Qwen2.5-VL-72B-Instruct | Image analysis, charts, screenshots (72B) |
-| 🔍 Search | DeepSeek-V3-0324 + web tools | Real-time web + Perplexity-beating synthesis |
+| 🔍 Search | Drishti-Smart-X1 (33B) + web tools | Real-time web + Perplexity-beating synthesis |
 | 💡 Thinking | QwQ-32B | Fast chain-of-thought: calc, step-by-step, moderate math |
 | ⚡ Fast | Qwen2.5-7B-Instruct | Greetings, simple queries — near-instant |
 

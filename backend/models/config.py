@@ -5,13 +5,13 @@
 
 # ── Expert model assignments ──────────────────────────────────────────────────
 # DRISHTI-branded names (red1-for-hek HF account):
-#   coding    → drishti-coder-x1      (base: Qwen2.5-Coder-32B-Instruct)
-#   reasoning → drishti-red1-s1       (base: DeepSeek-R1-Distill-Qwen-70B)
-#   general   → drishti-ilm-x1        (base: Qwen2.5-72B-Instruct)
-#   vision    → drishti-vision-x1     (base: Qwen2.5-VL-72B-Instruct)
-#   search    → drishti-smart-x1      (base: DeepSeek-V3-0324)
-#   thinking  → drishti-think-x1      (base: QwQ-32B)
-#   fast      → drishti-fast-red1     (base: Qwen2.5-7B-Instruct)
+#   coding    → drishti-coder-x1      (Qwen2.5-Coder-32B-Instruct)
+#   reasoning → drishti-red1-s1       (DeepSeek-R1-Distill-Qwen-70B)
+#   general   → drishti-ilm-x1        (Qwen2.5-72B-Instruct)
+#   vision    → drishti-vision-x1     (Qwen2.5-VL-72B-Instruct)
+#   search    → drishti-smart-x1      (Qwen2.5-32B-Instruct)
+#   thinking  → drishti-think-x1      (QwQ-32B)
+#   fast      → drishti-fast-red1     (Qwen2.5-7B-Instruct)
 #
 # NOTE: Math has NO dedicated model. Simple math → thinking (QwQ-32B CoT),
 #       heavy math (proofs, integrals) → reasoning (R1-70B deep think).
@@ -40,9 +40,9 @@ HF_MODELS = {
     "vision":    "Qwen/Qwen2.5-VL-72B-Instruct",
     # "vision":  "red1-for-hek/drishti-vision-x1",
 
-    # DeepSeek V3 (685B MoE) — best for search synthesis + web queries
-    "search":    "deepseek-ai/DeepSeek-V3-0324",
-    # "search":  "deepseek-ai/DeepSeek-V3-0324",  ← too large to copy, keep original
+    # Qwen2.5-32B — fast, smart synthesis for web search results
+    "search":    "Qwen/Qwen2.5-32B-Instruct",
+    # "search":  "red1-for-hek/drishti-smart-x1",
 
     # QwQ-32B — fast chain-of-thought: shows thinking for ~10s, not 60s
     # Handles step-by-step math, calculations, moderate reasoning
