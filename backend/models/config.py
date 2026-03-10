@@ -6,7 +6,7 @@
 # ── Expert model assignments ──────────────────────────────────────────────────
 # DRISHTI-branded names (red1-for-hek HF account):
 #   coding    → drishti-coder-x1      (Qwen2.5-Coder-32B-Instruct)
-#   reasoning → drishti-red1-s1       (DeepSeek-R1-Distill-Qwen-70B)
+#   reasoning → drishti-red1-s1       (DeepSeek-R1-Distill-Llama-70B)
 #   general   → drishti-ilm-x1        (Qwen2.5-72B-Instruct)
 #   vision    → drishti-vision-x1     (Qwen2.5-VL-72B-Instruct)
 #   search    → drishti-smart-x1      (Qwen2.5-32B-Instruct)
@@ -28,7 +28,7 @@ HF_MODELS = {
     # "coding":  "red1-for-hek/drishti-coder-x1",
 
     # DeepSeek R1 70B — deep thinking, hard proofs, complex logic + heavy math
-    "reasoning": "deepseek-ai/DeepSeek-R1-Distill-Qwen-70B",
+    "reasoning": "deepseek-ai/DeepSeek-R1-Distill-Llama-70B",
     # "reasoning": "red1-for-hek/drishti-red1-s1",
 
     # Qwen 72B — Claude-3-Sonnet level, best for general chat + everyday math

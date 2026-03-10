@@ -25,7 +25,7 @@ REPOS = {
     'drishti-fast-red1': 'Qwen/Qwen2.5-7B-Instruct',
     'drishti-think-x1':  'Qwen/QwQ-32B',
     'drishti-coder-x1':  'Qwen/Qwen2.5-Coder-32B-Instruct',
-    'drishti-red1-s1':   'deepseek-ai/DeepSeek-R1-Distill-Qwen-70B',
+    'drishti-red1-s1':   'deepseek-ai/DeepSeek-R1-Distill-Llama-70B',
     'drishti-ilm-x1':    'Qwen/Qwen2.5-72B-Instruct',
     'drishti-vision-x1': 'Qwen/Qwen2.5-VL-72B-Instruct',
     'drishti-smart-x1':  'Qwen/Qwen2.5-32B-Instruct',
