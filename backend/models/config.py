@@ -8,7 +8,7 @@
 #   coding    → drishti-coder-x1      (Qwen3.5-27B)
 #   reasoning → drishti-red1-s1       (DeepSeek-R1-Distill-Llama-70B)
 #   general   → drishti-ilm-x1        (Qwen2.5-72B-Instruct)
-#   vision    → drishti-vision-x1     (Qwen2.5-VL-72B-Instruct)
+#   vision    → drishti-vision-x1     (Qwen3-VL-32B-Instruct)
 #   search    → drishti-smart-x1      (Qwen2.5-32B-Instruct)
 #   thinking  → drishti-think-x1      (QwQ-32B)
 #   fast      → drishti-fast-red1     (Qwen2.5-7B-Instruct)
@@ -35,9 +35,8 @@ HF_MODELS = {
     "general":   "Qwen/Qwen2.5-72B-Instruct",
     # "general": "red1-for-hek/drishti-ilm-x1",
 
-    # Qwen2.5-VL 72B — best open-source vision-language model (72B params)
-    # Handles image analysis, charts, diagrams, screenshots perfectly
-    "vision":    "Qwen/Qwen2.5-VL-72B-Instruct",
+    # Qwen3-VL-32B — latest vision-language model, image/chart/diagram analysis
+    "vision":    "Qwen/Qwen3-VL-32B-Instruct",
     # "vision":  "red1-for-hek/drishti-vision-x1",
 
     # Qwen2.5-32B — fast, smart synthesis for web search results
