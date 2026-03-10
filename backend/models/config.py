@@ -5,7 +5,7 @@
 
 # ── Expert model assignments ──────────────────────────────────────────────────
 # DRISHTI-branded names (red1-for-hek HF account):
-#   coding    → drishti-coder-x1      (Qwen2.5-Coder-32B-Instruct)
+#   coding    → drishti-coder-x1      (Qwen3.5-27B)
 #   reasoning → drishti-red1-s1       (DeepSeek-R1-Distill-Llama-70B)
 #   general   → drishti-ilm-x1        (Qwen2.5-72B-Instruct)
 #   vision    → drishti-vision-x1     (Qwen2.5-VL-72B-Instruct)
@@ -23,8 +23,8 @@
 HF_MODELS = {
     # ── Currently: original HF repos (served free via HF Inference API) ──────
 
-    # Best open-source coder — 32B beats GPT-4o on HumanEval
-    "coding":    "Qwen/Qwen2.5-Coder-32B-Instruct",
+    # Qwen3.5-27B — benchmarks above GPT-4o and near Grok4 on coding tasks
+    "coding":    "Qwen/Qwen3.5-27B",
     # "coding":  "red1-for-hek/drishti-coder-x1",
 
     # DeepSeek R1 70B — deep thinking, hard proofs, complex logic + heavy math
