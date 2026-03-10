@@ -6,6 +6,7 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 import httpx
+import asyncio
 import json
 import os
 from typing import Optional, AsyncGenerator
@@ -129,12 +130,9 @@ async def websocket_chat(websocket: WebSocket):
             })
 
             if routing["model_key"] == "search":
-                actual_mode = search_mode or "auto"
-                if actual_mode == "deep":
-                    await websocket.send_json({"type": "status", "message": "Deep searching... analyzing multiple sources"})
-                else:
-                    await websocket.send_json({"type": "status", "message": "Searching the web..."})
-                search_data = await search_and_gather(user_message, mode=search_mode)
+                def send_status(msg: str):
+                    asyncio.create_task(websocket.send_json({"type": "status", "message": msg}))
+                search_data = await search_and_gather(user_message, mode=search_mode, on_status=send_status)
                 prompt = build_search_prompt(user_message, search_data)
                 messages = [{"role": "user", "content": prompt}]
                 await websocket.send_json({
