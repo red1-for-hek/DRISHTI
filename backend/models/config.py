@@ -1,56 +1,15 @@
 # DRISHTI Model Configuration
-# Multi-expert architecture: each task goes to the best specialized model
-# Development: HuggingFace Inference API (free, uses HF_TOKEN)
-# Production:  HuggingFace Spaces (always on, free)
-
-# ── Expert model assignments ──────────────────────────────────────────────────
-# DRISHTI-branded names (red1-for-hek HF account):
-#   coding    → drishti-coder-x1      (Qwen3.5-27B)
-#   reasoning → drishti-red1-s1       (DeepSeek-R1-Distill-Llama-70B)
-#   general   → drishti-ilm-x1        (Qwen2.5-72B-Instruct)
-#   vision    → drishti-vision-x1     (Qwen3-VL-32B-Instruct)
-#   search    → drishti-smart-x1      (Qwen2.5-32B-Instruct)
-#   thinking  → drishti-think-x1      (QwQ-32B)
-#   fast      → drishti-fast-red1     (Qwen2.5-7B-Instruct)
-#
-# NOTE: Math has NO dedicated model. Simple math → thinking (QwQ-32B CoT),
-#       heavy math (proofs, integrals) → reasoning (R1-70B deep think).
-#       General, thinking, reasoning are all strong at math.
-#
-# HOW TO SWITCH: Run notebooks/08_upload_base_models_to_hf.py on Kaggle, then
-# uncomment the red1-for-hek/* lines below.
+# Multi-expert AI architecture — 7 specialist models, each owned by red1-for-hek
+# Served via HuggingFace Inference API using HF_TOKEN
 
 HF_MODELS = {
-    # ── Currently: original HF repos (served free via HF Inference API) ──────
-
-    # Qwen3.5-27B — benchmarks above GPT-4o and near Grok4 on coding tasks
-    "coding":    "Qwen/Qwen3.5-27B",
-    # "coding":  "red1-for-hek/drishti-coder-x1",
-
-    # DeepSeek R1 70B — deep thinking, hard proofs, complex logic + heavy math
-    "reasoning": "deepseek-ai/DeepSeek-R1-Distill-Llama-70B",
-    # "reasoning": "red1-for-hek/drishti-red1-s1",
-
-    # Qwen 72B — Claude-3-Sonnet level, best for general chat + everyday math
-    "general":   "Qwen/Qwen2.5-72B-Instruct",
-    # "general": "red1-for-hek/drishti-ilm-x1",
-
-    # Qwen3-VL-32B — latest vision-language model, image/chart/diagram analysis
-    "vision":    "Qwen/Qwen3-VL-32B-Instruct",
-    # "vision":  "red1-for-hek/drishti-vision-x1",
-
-    # Qwen2.5-32B — fast, smart synthesis for web search results
-    "search":    "Qwen/Qwen2.5-32B-Instruct",
-    # "search":  "red1-for-hek/drishti-smart-x1",
-
-    # QwQ-32B — fast chain-of-thought: shows thinking for ~10s, not 60s
-    # Handles step-by-step math, calculations, moderate reasoning
-    "thinking":  "Qwen/QwQ-32B",
-    # "thinking": "red1-for-hek/drishti-think-x1",
-
-    # Qwen2.5-7B — lightning fast, zero latency for greetings & simple queries
-    "fast":      "Qwen/Qwen2.5-7B-Instruct",
-    # "fast":    "red1-for-hek/drishti-fast-red1",
+    "coding":    "red1-for-hek/drishti-coder-x1",
+    "reasoning": "red1-for-hek/drishti-red1-s1",
+    "general":   "red1-for-hek/drishti-ilm-x1",
+    "vision":    "red1-for-hek/drishti-vision-x1",
+    "search":    "red1-for-hek/drishti-smart-x1",
+    "thinking":  "red1-for-hek/drishti-think-x1",
+    "fast":      "red1-for-hek/drishti-fast-red1",
 }
 
 # ── Model descriptions (shown in UI) ─────────────────────────────────────────
