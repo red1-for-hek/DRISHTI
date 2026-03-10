@@ -12,7 +12,7 @@ import os
 from typing import Optional, AsyncGenerator
 
 from router.classifier import route
-from search.web_search import search_and_gather, build_search_prompt
+from search.web_search import search_and_gather, build_search_prompt, search_images
 from models.config import DRISHTI_SYSTEM_PROMPT, HF_MODELS
 from learning.conversation_store import save_turn, rate_turn, get_stats, export_for_finetuning
 
@@ -119,8 +119,12 @@ async def websocket_chat(websocket: WebSocket):
             history = payload.get("history", [])
             has_image = payload.get("has_image", False)
             search_mode = payload.get("search_mode", None)  # "normal" | "deep" | None
+            force_model = payload.get("force_model", None)  # bypass auto-routing for testing
 
-            routing = route(user_message, has_image)
+            if force_model and force_model in HF_MODELS:
+                routing = {"model_key": force_model}
+            else:
+                routing = route(user_message, has_image)
             hf_model_id = HF_MODELS[routing["model_key"]]
 
             await websocket.send_json({
@@ -146,6 +150,10 @@ async def websocket_chat(websocket: WebSocket):
                     "mode": search_data.get("mode", "normal"),
                     "pages_analyzed": search_data.get("pages_analyzed", 0),
                 })
+                # Fire image search in background and send when ready
+                images = await search_images(user_message, n=8)
+                if images:
+                    await websocket.send_json({"type": "images", "images": images})
             else:
                 messages = _build_messages(user_message, history)
 
