@@ -9,15 +9,15 @@
 DRISHTI is a multi-expert AI chatbot that routes every question to the **best specialized model** — like having a team of world-class AIs in one interface.
 
 ## Model Lineup
-| Expert | Model | Why it's the best |
-|--------|-------|------------------|
-| Coding | Qwen2.5-Coder-32B | Beats GPT-4o on HumanEval (92.7%) |
-| Reasoning | DeepSeek-R1-Distill-Qwen-32B | Beats o1-mini on AIME 2024 |
-| General Chat | Qwen2.5-32B-Instruct | Top-tier general intelligence |
-| Math | Qwen2.5-Math-7B | 91.6% on MATH benchmark |
-| Vision | Llama-3.2-11B-Vision | Multimodal understanding |
-| Search | Llama-3.3-70B + web tools | Perplexity-level web search |
-| Fast/Fallback | DeepSeek-R1-Distill-14B | Lightning fast reasoning |
+| Expert | Model | Role |
+|--------|-------|------|
+| 💻 Coding | Qwen2.5-Coder-32B-Instruct | Code, debug, scripts — beats GPT-4o on HumanEval |
+| 🧠 Reasoning | DeepSeek-R1-Distill-Qwen-70B | Hard proofs, complex logic, heavy math |
+| 💬 General | Qwen2.5-72B-Instruct | All-purpose chat, everyday math, explanations |
+| 👁️ Vision | Qwen2.5-VL-72B-Instruct | Image analysis, charts, screenshots (72B) |
+| 🔍 Search | DeepSeek-V3-0324 + web tools | Real-time web + Perplexity-beating synthesis |
+| 💡 Thinking | QwQ-32B | Fast chain-of-thought: calc, step-by-step, moderate math |
+| ⚡ Fast | Qwen2.5-7B-Instruct | Greetings, simple queries — near-instant |
 
 ## Tech Stack
 - **Backend**: Python FastAPI + WebSockets (streaming)

@@ -16,7 +16,9 @@ from models.config import DRISHTI_SYSTEM_PROMPT, HF_MODELS
 from learning.conversation_store import save_turn, rate_turn, get_stats, export_for_finetuning
 
 HF_TOKEN = os.getenv("HF_TOKEN")
-HF_API_BASE = "https://api-inference.huggingface.co/models"
+# Chat Completions API — OpenAI-compatible, supports proper messages + streaming
+# Works with DeepSeek R1, Qwen2.5-VL, all modern models
+HF_CHAT_BASE = "https://api-inference.huggingface.co/models/{model_id}/v1/chat/completions"
 RUNNING_ON_HF_SPACES = os.getenv("SPACE_ID") is not None
 
 app = FastAPI(title="DRISHTI AI Backend", version="1.0.0")
@@ -167,51 +169,42 @@ def _build_messages(user_message: str, history: list) -> list:
 
 
 async def _call_hf_inference(model_id: str, messages: list) -> str:
-    """Call HuggingFace Inference API (free tier)."""
+    """Call HuggingFace Chat Completions API (OpenAI-compatible)."""
+    url = HF_CHAT_BASE.format(model_id=model_id)
     headers = {"Authorization": f"Bearer {HF_TOKEN}", "Content-Type": "application/json"}
     payload = {
-        "inputs": _messages_to_prompt(messages),
-        "parameters": {"max_new_tokens": 2048, "temperature": 0.7, "return_full_text": False}
+        "messages": messages,
+        "max_tokens": 2048,
+        "temperature": 0.7,
+        "stream": False,
     }
     async with httpx.AsyncClient(timeout=120) as client:
-        resp = await client.post(f"{HF_API_BASE}/{model_id}", headers=headers, json=payload)
+        resp = await client.post(url, headers=headers, json=payload)
         result = resp.json()
-        if isinstance(result, list):
-            return result[0].get("generated_text", "")
-        return str(result)
+        return result["choices"][0]["message"]["content"]
 
 
 async def _stream_hf_inference(model_id: str, messages: list) -> AsyncGenerator[str, None]:
-    """Stream tokens from HuggingFace Inference API."""
+    """Stream tokens from HuggingFace Chat Completions API (SSE)."""
+    url = HF_CHAT_BASE.format(model_id=model_id)
     headers = {"Authorization": f"Bearer {HF_TOKEN}", "Content-Type": "application/json"}
     payload = {
-        "inputs": _messages_to_prompt(messages),
-        "parameters": {"max_new_tokens": 2048, "temperature": 0.7, "return_full_text": False},
-        "stream": True
+        "messages": messages,
+        "max_tokens": 2048,
+        "temperature": 0.7,
+        "stream": True,
     }
     async with httpx.AsyncClient(timeout=300) as client:
-        async with client.stream("POST", f"{HF_API_BASE}/{model_id}", headers=headers, json=payload) as resp:
+        async with client.stream("POST", url, headers=headers, json=payload) as resp:
             async for line in resp.aiter_lines():
                 if line.startswith("data:"):
+                    chunk_str = line[5:].strip()
+                    if chunk_str == "[DONE]":
+                        break
                     try:
-                        chunk = json.loads(line[5:].strip())
-                        token = chunk.get("token", {}).get("text", "")
+                        chunk = json.loads(chunk_str)
+                        token = chunk["choices"][0]["delta"].get("content", "")
                         if token:
                             yield token
                     except Exception:
                         continue
-
-
-def _messages_to_prompt(messages: list) -> str:
-    """Convert messages to ChatML format prompt string."""
-    prompt = ""
-    for msg in messages:
-        role, content = msg["role"], msg["content"]
-        if role == "system":
-            prompt += f"<|system|>\n{content}\n"
-        elif role == "user":
-            prompt += f"<|user|>\n{content}\n"
-        elif role == "assistant":
-            prompt += f"<|assistant|>\n{content}\n"
-    prompt += "<|assistant|>\n"
-    return prompt

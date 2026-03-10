@@ -8,8 +8,8 @@ const BACKEND = process.env.NEXT_PUBLIC_BACKEND_URL || "https://red1-for-hek-dri
 const MODEL_LABELS: Record<string, { label: string; icon: string; color: string }> = {
   coding:    { label: "Code Expert",    icon: "💻", color: "#22d3ee" },
   reasoning: { label: "Deep Reasoning", icon: "🧠", color: "#a78bfa" },
+  thinking:  { label: "Fast Thinking",  icon: "💡", color: "#c084fc" },
   general:   { label: "General Chat",   icon: "💬", color: "#6366f1" },
-  math:      { label: "Math Expert",    icon: "📐", color: "#34d399" },
   vision:    { label: "Vision",         icon: "👁️", color: "#f59e0b" },
   search:    { label: "Web Search",     icon: "🔍", color: "#f472b6" },
   fast:      { label: "Quick Answer",   icon: "⚡", color: "#fbbf24" },

@@ -4,50 +4,65 @@
 # Production:  HuggingFace Spaces (always on, free)
 
 # ── Expert model assignments ──────────────────────────────────────────────────
-# DRISHTI-branded models. Currently pointing to base models.
-# After fine-tuning on Kaggle, these will point to red1-for-hek/drishti-*
+# DRISHTI-branded names (red1-for-hek HF account):
+#   coding    → drishti-coder-x1      (base: Qwen2.5-Coder-32B-Instruct)
+#   reasoning → drishti-red1-s1       (base: DeepSeek-R1-Distill-Qwen-70B)
+#   general   → drishti-ilm-x1        (base: Qwen2.5-72B-Instruct)
+#   vision    → drishti-vision-x1     (base: Qwen2.5-VL-72B-Instruct)
+#   search    → drishti-smart-x1      (base: DeepSeek-V3-0324)
+#   thinking  → drishti-think-x1      (base: QwQ-32B)
+#   fast      → drishti-fast-red1     (base: Qwen2.5-7B-Instruct)
 #
-# NAMING CONVENTION:
-#   coding    → drishti-coder-x1-14B
-#   reasoning → drishti-red1-s1
-#   general   → drishti-ilm-x1  (merged: general + fast)
-#   math      → drishti-analyze-x1-7B
-#   vision    → drishti-vision-x1-11B
-#   search    → drishti-smart-x1-search
+# NOTE: Math has NO dedicated model. Simple math → thinking (QwQ-32B CoT),
+#       heavy math (proofs, integrals) → reasoning (R1-70B deep think).
+#       General, thinking, reasoning are all strong at math.
 #
-# HOW TO SWITCH: After running 06_model_factory.py on Kaggle for each target,
-# replace the value with "red1-for-hek/drishti-coder-x1-14B" etc.
+# HOW TO SWITCH: Run notebooks/08_upload_base_models_to_hf.py on Kaggle, then
+# uncomment the red1-for-hek/* lines below.
 
 HF_MODELS = {
-    # BEFORE fine-tuning: base models (free HF Inference API)
-    # AFTER fine-tuning:  uncomment the red1-for-hek lines
-    "coding":    "Qwen/Qwen2.5-Coder-14B-Instruct",
-    # "coding":  "red1-for-hek/drishti-coder-x1-14B",
+    # ── Currently: original HF repos (served free via HF Inference API) ──────
 
-    "reasoning": "deepseek-ai/DeepSeek-R1-Distill-Qwen-14B",
+    # Best open-source coder — 32B beats GPT-4o on HumanEval
+    "coding":    "Qwen/Qwen2.5-Coder-32B-Instruct",
+    # "coding":  "red1-for-hek/drishti-coder-x1",
+
+    # DeepSeek R1 70B — deep thinking, hard proofs, complex logic + heavy math
+    "reasoning": "deepseek-ai/DeepSeek-R1-Distill-Qwen-70B",
     # "reasoning": "red1-for-hek/drishti-red1-s1",
 
-    "general":   "Qwen/Qwen2.5-14B-Instruct",
+    # Qwen 72B — Claude-3-Sonnet level, best for general chat + everyday math
+    "general":   "Qwen/Qwen2.5-72B-Instruct",
     # "general": "red1-for-hek/drishti-ilm-x1",
 
-    "math":      "Qwen/Qwen2.5-Math-7B-Instruct",
-    # "math":    "red1-for-hek/drishti-analyze-x1-7B",
+    # Qwen2.5-VL 72B — best open-source vision-language model (72B params)
+    # Handles image analysis, charts, diagrams, screenshots perfectly
+    "vision":    "Qwen/Qwen2.5-VL-72B-Instruct",
+    # "vision":  "red1-for-hek/drishti-vision-x1",
 
-    "vision":    "meta-llama/Llama-3.2-11B-Vision-Instruct",
-    # "vision":  "red1-for-hek/drishti-vision-x1-11B",
+    # DeepSeek V3 (685B MoE) — best for search synthesis + web queries
+    "search":    "deepseek-ai/DeepSeek-V3-0324",
+    # "search":  "deepseek-ai/DeepSeek-V3-0324",  ← too large to copy, keep original
 
-    "search":    "deepseek-ai/DeepSeek-R1-Distill-Qwen-14B",
-    # "search":  "red1-for-hek/drishti-smart-x1-search",
+    # QwQ-32B — fast chain-of-thought: shows thinking for ~10s, not 60s
+    # Handles step-by-step math, calculations, moderate reasoning
+    "thinking":  "Qwen/QwQ-32B",
+    # "thinking": "red1-for-hek/drishti-think-x1",
+
+    # Qwen2.5-7B — lightning fast, zero latency for greetings & simple queries
+    "fast":      "Qwen/Qwen2.5-7B-Instruct",
+    # "fast":    "red1-for-hek/drishti-fast-red1",
 }
 
 # ── Model descriptions (shown in UI) ─────────────────────────────────────────
 MODEL_INFO = {
-    "coding":    {"label": "DRISHTI Coder",     "icon": "💻", "desc": "drishti-coder-x1-14B"},
-    "reasoning": {"label": "DRISHTI Reason",    "icon": "🧠", "desc": "drishti-red1-s1"},
-    "general":   {"label": "DRISHTI ILM",       "icon": "💬", "desc": "drishti-ilm-x1"},
-    "math":      {"label": "DRISHTI Analyze",   "icon": "📐", "desc": "drishti-analyze-x1-7B"},
-    "vision":    {"label": "DRISHTI Vision",    "icon": "👁️", "desc": "drishti-vision-x1-11B"},
-    "search":    {"label": "DRISHTI Search",    "icon": "🔍", "desc": "drishti-smart-x1-search"},
+    "coding":    {"label": "DRISHTI Coder",    "icon": "💻", "desc": "drishti-coder-x1"},
+    "reasoning": {"label": "DRISHTI Reason",   "icon": "🧠", "desc": "drishti-red1-s1"},
+    "general":   {"label": "DRISHTI ILM",      "icon": "💬", "desc": "drishti-ilm-x1"},
+    "vision":    {"label": "DRISHTI Vision",   "icon": "👁️", "desc": "drishti-vision-x1"},
+    "search":    {"label": "DRISHTI Search",   "icon": "🔍", "desc": "drishti-smart-x1"},
+    "thinking":  {"label": "DRISHTI Think",    "icon": "💡", "desc": "drishti-think-x1"},
+    "fast":      {"label": "DRISHTI Flash",    "icon": "⚡", "desc": "drishti-fast-red1"},
 }
 
 
