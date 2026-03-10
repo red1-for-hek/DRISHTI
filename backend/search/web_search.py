@@ -210,20 +210,24 @@ async def search_and_gather(
     query: str,
     mode: Optional[str] = None,
     on_status: Optional[Callable[[str], None]] = None,
+    on_progress: Optional[Callable[[dict], None]] = None,
 ) -> Dict:
     """
     Main entry point.
-    on_status(msg) fires throughout so callers can stream live progress to UI.
+    on_status(msg)  → fires plain text for UI status line
+    on_progress(d)  → fires structured {phase, engines, count, ...} for live UI
     """
-    emit = on_status or (lambda _: None)
+    emit      = on_status   or (lambda _: None)
+    emit_prog = on_progress or (lambda _: None)
     if mode is None:
         mode = "deep" if _is_deep(query) else "normal"
     if mode == "deep":
-        return await _deep_search(query, emit)
-    return await _normal_search(query, emit)
+        return await _deep_search(query, emit, emit_prog)
+    return await _normal_search(query, emit, emit_prog)
 
 
-async def _normal_search(query: str, emit: Callable) -> Dict:
+async def _normal_search(query: str, emit: Callable, emit_prog: Callable) -> Dict:
+    emit_prog({"phase": "engines", "engines": ["DuckDuckGo", "Brave", "Bing", "Wikipedia"]})
     emit("🔍 Searching DuckDuckGo, Brave, Bing & Wikipedia simultaneously...")
 
     ddg, brave, bing, wiki = await asyncio.gather(
@@ -245,7 +249,9 @@ async def _normal_search(query: str, emit: Callable) -> Dict:
         return {"query": query, "results": [], "context": "No search results found.",
                 "sources": [], "mode": "normal"}
 
+    emit_prog({"phase": "sources", "count": len(merged)})
     top = merged[:8]
+    emit_prog({"phase": "reading", "count": min(4, len(top))})
     emit(f"📖 Reading top {min(4, len(top))} pages in parallel...")
 
     fetch_tasks = []
@@ -258,6 +264,7 @@ async def _normal_search(query: str, emit: Callable) -> Dict:
     contents = await asyncio.gather(*fetch_tasks, return_exceptions=True)
 
     good = len([c for c in contents if isinstance(c, str) and len(c) > 100])
+    emit_prog({"phase": "synthesizing", "count": good})
     emit(f"🤖 Synthesizing answer from {len(top)} sources ({good} pages read)...")
 
     context_parts = []
@@ -288,8 +295,9 @@ async def _normal_search(query: str, emit: Callable) -> Dict:
     }
 
 
-async def _deep_search(query: str, emit: Callable) -> Dict:
+async def _deep_search(query: str, emit: Callable, emit_prog: Callable) -> Dict:
     expanded = _expand_query(query)
+    emit_prog({"phase": "engines", "engines": ["DuckDuckGo", "Brave", "Bing", "Wikipedia"], "is_deep": True})
     emit(f"🧠 Deep search — {len(expanded)} search angles detected...")
 
     tasks = []
@@ -311,6 +319,8 @@ async def _deep_search(query: str, emit: Callable) -> Dict:
         return {"query": query, "results": [], "context": "No results found.",
                 "sources": [], "mode": "deep"}
 
+    emit_prog({"phase": "sources", "count": len(merged)})
+    emit_prog({"phase": "reading", "count": min(12, len(merged))})
     emit(f"📄 {len(merged)} unique sources found — reading top 12 pages...")
 
     top = merged[:12]
@@ -323,6 +333,7 @@ async def _deep_search(query: str, emit: Callable) -> Dict:
 
     contents = await asyncio.gather(*fetch_tasks, return_exceptions=True)
     good = len([c for c in contents if isinstance(c, str) and len(c) > 200])
+    emit_prog({"phase": "synthesizing", "count": good})
     emit(f"📖 Extracted content from {good} pages — building research context...")
 
     context_parts = []

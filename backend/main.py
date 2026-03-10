@@ -132,7 +132,12 @@ async def websocket_chat(websocket: WebSocket):
             if routing["model_key"] == "search":
                 def send_status(msg: str):
                     asyncio.create_task(websocket.send_json({"type": "status", "message": msg}))
-                search_data = await search_and_gather(user_message, mode=search_mode, on_status=send_status)
+                def send_progress(prog: dict):
+                    asyncio.create_task(websocket.send_json({"type": "search_progress", **prog}))
+                search_data = await search_and_gather(
+                    user_message, mode=search_mode,
+                    on_status=send_status, on_progress=send_progress,
+                )
                 prompt = build_search_prompt(user_message, search_data)
                 messages = [{"role": "user", "content": prompt}]
                 await websocket.send_json({
