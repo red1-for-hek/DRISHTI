@@ -66,6 +66,7 @@ export default function TestPage() {
   const [running, setRunning] = useState(false);
   const [imageDataUrl, setImageDataUrl] = useState<string | null>(null);
   const [imageName, setImageName] = useState<string>("");
+  const [visionImageUrl, setVisionImageUrl] = useState("");
 
   const wsRef = useRef<WebSocket | null>(null);
   const currentReplyIdRef = useRef<string | null>(null);
@@ -224,12 +225,13 @@ export default function TestPage() {
 
     const trimmed = input.trim();
     const visionNeedsImage = selectedModel === "vision";
-    if (visionNeedsImage && !imageDataUrl) {
-      setStatus("Vision test requires an uploaded image.");
+    const chosenVisionImage = visionImageUrl.trim() || imageDataUrl || "";
+    if (visionNeedsImage && !chosenVisionImage) {
+      setStatus("Vision test needs either an uploaded image or a public image URL.");
       return;
     }
 
-    if (!trimmed && !imageDataUrl) {
+    if (!trimmed && !chosenVisionImage) {
       setStatus("Please write a prompt.");
       return;
     }
@@ -245,7 +247,7 @@ export default function TestPage() {
       id: `${Date.now()}_user`,
       role: "user",
       text: userText,
-      localImagePreview: visionNeedsImage ? imageDataUrl || undefined : undefined,
+      localImagePreview: visionNeedsImage && imageDataUrl ? imageDataUrl : undefined,
     };
 
     setMessages(prev => [...prev, userMsg]);
@@ -258,8 +260,8 @@ export default function TestPage() {
         history,
         force_model: selectedModel,
         search_mode: selectedModel === "search" ? "auto" : undefined,
-        has_image: visionNeedsImage && !!imageDataUrl,
-        image_base64: visionNeedsImage ? imageDataUrl : undefined,
+        has_image: visionNeedsImage && !!chosenVisionImage,
+        image_base64: visionNeedsImage ? chosenVisionImage : undefined,
       })
     );
 
@@ -267,6 +269,7 @@ export default function TestPage() {
     if (visionNeedsImage) {
       setImageDataUrl(null);
       setImageName("");
+      setVisionImageUrl("");
     }
   };
 
@@ -276,6 +279,7 @@ export default function TestPage() {
     setInput("");
     setImageDataUrl(null);
     setImageName("");
+    setVisionImageUrl("");
     setRunning(false);
     currentReplyIdRef.current = null;
   };
@@ -380,6 +384,21 @@ export default function TestPage() {
                 onChange={e => onPickImage(e.target.files?.[0] || null)}
                 style={{ color: "#9aa7bd" }}
               />
+                <input
+                  value={visionImageUrl}
+                  onChange={e => setVisionImageUrl(e.target.value)}
+                  placeholder="or paste public image URL (https://...)"
+                  style={{
+                    minWidth: 280,
+                    padding: "0.38rem 0.52rem",
+                    borderRadius: 8,
+                    background: "#101623",
+                    border: "1px solid #273047",
+                    color: "#e2e8f0",
+                    fontSize: "0.78rem",
+                    outline: "none",
+                  }}
+                />
               {imageName && <span>Selected: {imageName}</span>}
               {imageDataUrl && (
                 <img
