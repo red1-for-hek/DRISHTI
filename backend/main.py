@@ -4,7 +4,7 @@
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 import httpx
 import asyncio
 import json
@@ -17,7 +17,13 @@ from typing import Optional, AsyncGenerator
 from router.classifier import route
 from search.web_search import search_and_gather, build_search_prompt, search_images
 from models.config import DRISHTI_SYSTEM_PROMPT, HF_MODELS
-from learning.conversation_store import save_turn, rate_turn, get_stats, export_for_finetuning
+from learning.conversation_store import (
+    save_turn,
+    rate_turn,
+    get_stats,
+    export_for_finetuning,
+    build_context_memory,
+)
 
 HF_TOKEN = os.getenv("HF_TOKEN")
 # Chat Completions API — OpenAI-compatible, supports proper messages + streaming
@@ -51,7 +57,8 @@ app.add_middleware(
 
 class ChatRequest(BaseModel):
     message: str
-    conversation_history: list = []
+    session_id: Optional[str] = None
+    conversation_history: list = Field(default_factory=list)
     has_image: bool = False
     image_base64: Optional[str] = None
     search_mode: Optional[str] = None  # "normal" | "deep" | None (auto)
@@ -111,6 +118,34 @@ def _vision_upload_fallback_message() -> str:
         "Please test vision using a public image URL for now (paste it in your prompt), "
         "or run the backend on a public host where uploaded images can be served by URL."
     )
+
+
+def _ensure_search_sources_section(answer: str, sources: list) -> str:
+    """Ensure search responses include a concrete source list with URLs."""
+    if not sources:
+        return answer
+
+    text = (answer or "").strip()
+    if not text:
+        text = "I could not synthesize a final answer, but here are relevant sources."
+
+    lowered = text.lower()
+    has_sources_header = ("sources" in lowered) or ("references" in lowered)
+    has_url = ("http://" in text) or ("https://" in text)
+    if has_sources_header and has_url:
+        return text
+
+    lines = [text, "", "Sources:"]
+    for i, src in enumerate(sources[:8], start=1):
+        title = (src.get("title") or src.get("domain") or f"Source {i}").strip()
+        domain = (src.get("domain") or "").strip()
+        url = (src.get("url") or "").strip()
+        if not url:
+            continue
+        label = f"{title} ({domain})" if domain else title
+        lines.append(f"[{i}] {label} - {url}")
+
+    return "\n".join(lines).strip()
 
 
 async def _ensure_public_image_url(image_value: Optional[str]) -> Optional[str]:
@@ -176,6 +211,8 @@ async def _ensure_public_image_url(image_value: Optional[str]) -> Optional[str]:
 
 @app.post("/chat")
 async def chat_endpoint(req: ChatRequest):
+    session_id = (req.session_id or "").strip() or f"api_{uuid4().hex}"
+
     if req.force_model and req.force_model in HF_MODELS:
         routing = {"model_key": req.force_model}
     else:
@@ -183,11 +220,22 @@ async def chat_endpoint(req: ChatRequest):
 
     selected_model_id = HF_MODELS[routing["model_key"]]
     runtime_model_id = _runtime_model_for_key(routing["model_key"])
+    memory_context = build_context_memory(session_id, req.message)
 
     if routing["model_key"] == "search":
         search_data = await search_and_gather(req.message, mode=req.search_mode)
         prompt = build_search_prompt(req.message, search_data)
-        messages = [{"role": "user", "content": prompt}]
+        messages = []
+        if memory_context:
+            messages.append({
+                "role": "system",
+                "content": (
+                    "Session memory from earlier conversation turns. "
+                    "Use when relevant; prioritize the current query.\n\n"
+                    + memory_context
+                ),
+            })
+        messages.append({"role": "user", "content": prompt})
         sources = search_data.get("sources", [])
     else:
         effective_has_image = (
@@ -199,6 +247,7 @@ async def chat_endpoint(req: ChatRequest):
             req.conversation_history,
             has_image=effective_has_image,
             image_base64=image_for_model,
+            memory_context=memory_context,
         )
         sources = []
 
@@ -210,9 +259,12 @@ async def chat_endpoint(req: ChatRequest):
         else:
             raise
 
+    if routing["model_key"] == "search":
+        response_text = _ensure_search_sources_section(response_text, sources)
+
     # Auto-save conversation for self-improvement
     save_turn(
-        session_id="api",
+        session_id=session_id,
         user_message=req.message,
         assistant_message=response_text,
         model_used=runtime_model_id,
@@ -221,6 +273,7 @@ async def chat_endpoint(req: ChatRequest):
 
     return {
         "response": response_text,
+        "session_id": session_id,
         "model_used": selected_model_id,
         "runtime_model_used": runtime_model_id,
         "model_type": routing["model_key"],
@@ -232,6 +285,7 @@ async def chat_endpoint(req: ChatRequest):
 async def websocket_chat(websocket: WebSocket):
     """Streaming chat via WebSocket — real-time typewriter effect like ChatGPT."""
     await websocket.accept()
+    connection_session_id = f"ws_{uuid4().hex}"
     try:
         while True:
             data = await websocket.receive_text()
@@ -243,6 +297,7 @@ async def websocket_chat(websocket: WebSocket):
             has_image = payload.get("has_image", bool(image_base64))
             search_mode = payload.get("search_mode", None)  # "normal" | "deep" | None
             force_model = payload.get("force_model", None)  # bypass auto-routing for testing
+            session_id = (payload.get("session_id", "") or "").strip() or connection_session_id
 
             if force_model and force_model in HF_MODELS:
                 routing = {"model_key": force_model}
@@ -250,6 +305,8 @@ async def websocket_chat(websocket: WebSocket):
                 routing = route(user_message, has_image)
             selected_model_id = HF_MODELS[routing["model_key"]]
             runtime_model_id = _runtime_model_for_key(routing["model_key"])
+            memory_context = build_context_memory(session_id, user_message)
+            search_sources = []
 
             await websocket.send_json({
                 "type": "routing",
@@ -268,10 +325,21 @@ async def websocket_chat(websocket: WebSocket):
                     on_status=send_status, on_progress=send_progress,
                 )
                 prompt = build_search_prompt(user_message, search_data)
-                messages = [{"role": "user", "content": prompt}]
+                messages = []
+                if memory_context:
+                    messages.append({
+                        "role": "system",
+                        "content": (
+                            "Session memory from earlier conversation turns. "
+                            "Use when relevant; prioritize the current query.\n\n"
+                            + memory_context
+                        ),
+                    })
+                messages.append({"role": "user", "content": prompt})
+                search_sources = search_data.get("sources", [])
                 await websocket.send_json({
                     "type": "sources",
-                    "sources": search_data.get("sources", []),
+                    "sources": search_sources,
                     "mode": search_data.get("mode", "normal"),
                     "pages_analyzed": search_data.get("pages_analyzed", 0),
                 })
@@ -289,13 +357,16 @@ async def websocket_chat(websocket: WebSocket):
                     history,
                     has_image=effective_has_image,
                     image_base64=image_for_model,
+                    memory_context=memory_context,
                 )
 
             sent_any_token = False
+            response_chunks = []
             try:
                 async for token in _stream_hf_inference(runtime_model_id, messages):
                     if token:
                         sent_any_token = True
+                        response_chunks.append(token)
                         await websocket.send_json({"type": "token", "content": token})
             except Exception:
                 # Fallback to non-stream when provider stream format is incompatible.
@@ -303,11 +374,14 @@ async def websocket_chat(websocket: WebSocket):
                     fallback_text = await _call_hf_inference(runtime_model_id, messages)
                     if fallback_text:
                         sent_any_token = True
+                        response_chunks.append(fallback_text)
                         await websocket.send_json({"type": "token", "content": fallback_text})
                 except RuntimeError as e:
                     if routing["model_key"] == "vision" and _is_vision_image_error(str(e)):
                         sent_any_token = True
-                        await websocket.send_json({"type": "token", "content": _vision_upload_fallback_message()})
+                        vision_fallback = _vision_upload_fallback_message()
+                        response_chunks.append(vision_fallback)
+                        await websocket.send_json({"type": "token", "content": vision_fallback})
                     else:
                         raise
 
@@ -316,16 +390,42 @@ async def websocket_chat(websocket: WebSocket):
                     fallback_text = await _call_hf_inference(runtime_model_id, messages)
                     if fallback_text:
                         sent_any_token = True
+                        response_chunks.append(fallback_text)
                         await websocket.send_json({"type": "token", "content": fallback_text})
                 except RuntimeError as e:
                     if routing["model_key"] == "vision" and _is_vision_image_error(str(e)):
                         sent_any_token = True
-                        await websocket.send_json({"type": "token", "content": _vision_upload_fallback_message()})
+                        vision_fallback = _vision_upload_fallback_message()
+                        response_chunks.append(vision_fallback)
+                        await websocket.send_json({"type": "token", "content": vision_fallback})
                     else:
                         raise
 
             if not sent_any_token:
-                await websocket.send_json({"type": "token", "content": "No response returned by runtime model."})
+                empty_msg = "No response returned by runtime model."
+                response_chunks.append(empty_msg)
+                await websocket.send_json({"type": "token", "content": empty_msg})
+
+            response_text = "".join(response_chunks).strip()
+            if routing["model_key"] == "search":
+                enriched = _ensure_search_sources_section(response_text, search_sources)
+                if len(enriched) > len(response_text) and enriched.startswith(response_text):
+                    suffix = enriched[len(response_text):]
+                    if suffix:
+                        await websocket.send_json({"type": "token", "content": suffix})
+                response_text = enriched
+
+            try:
+                save_turn(
+                    session_id=session_id,
+                    user_message=user_message,
+                    assistant_message=response_text,
+                    model_used=runtime_model_id,
+                    model_type=routing["model_key"],
+                )
+            except Exception:
+                # Learning store should never break user-facing chat flow.
+                pass
 
             await websocket.send_json({"type": "done"})
 
@@ -343,8 +443,18 @@ def _build_messages(
     history: list,
     has_image: bool = False,
     image_base64: Optional[str] = None,
+    memory_context: Optional[str] = None,
 ) -> list:
     messages = [{"role": "system", "content": DRISHTI_SYSTEM_PROMPT}]
+    if memory_context:
+        messages.append({
+            "role": "system",
+            "content": (
+                "Session memory from earlier turns. Use it only if relevant; "
+                "the latest user message has highest priority.\n\n"
+                + memory_context
+            ),
+        })
     for turn in history[-10:]:
         role = turn.get("role") if isinstance(turn, dict) else None
         content = turn.get("content") if isinstance(turn, dict) else None

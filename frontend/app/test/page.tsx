@@ -93,12 +93,23 @@ export default function TestPage() {
 
   const wsRef = useRef<WebSocket | null>(null);
   const currentReplyIdRef = useRef<string | null>(null);
+  const sessionIdRef = useRef<string>("");
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const selected = useMemo(() => modelByKey(selectedModel), [selectedModel]);
 
   useEffect(() => {
     setMounted(true);
+
+    if (typeof window !== "undefined") {
+      const key = "drishti_test_session_id";
+      let sid = window.localStorage.getItem(key) || "";
+      if (!sid) {
+        sid = `drishti_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+        window.localStorage.setItem(key, sid);
+      }
+      sessionIdRef.current = sid;
+    }
   }, []);
 
   useEffect(() => {
@@ -303,6 +314,7 @@ export default function TestPage() {
     ws.send(
       JSON.stringify({
         message: userText,
+        session_id: sessionIdRef.current || "drishti_test",
         history,
         force_model: selectedModel,
         search_mode: selectedModel === "search" ? "auto" : undefined,

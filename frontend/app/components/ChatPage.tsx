@@ -588,6 +588,18 @@ export default function ChatPage() {
   const bottomRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const currentMsgIdRef = useRef<string | null>(null);
+  const sessionIdRef = useRef<string>("");
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const key = "drishti_main_session_id";
+    let sid = window.localStorage.getItem(key) || "";
+    if (!sid) {
+      sid = `drishti_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+      window.localStorage.setItem(key, sid);
+    }
+    sessionIdRef.current = sid;
+  }, []);
 
   // ── WebSocket ────────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -679,6 +691,7 @@ export default function ChatPage() {
     setIsThinking(true);
     wsRef.current.send(JSON.stringify({
       message: msg,
+      session_id: sessionIdRef.current || "drishti_main",
       history: messages.slice(-10).map(m => ({ role: m.role, content: m.content })),
     }));
     if (textareaRef.current) textareaRef.current.style.height = "auto";
