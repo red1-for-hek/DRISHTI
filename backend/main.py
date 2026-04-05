@@ -258,6 +258,11 @@ async def chat_endpoint(req: ChatRequest):
             response_text = _vision_upload_fallback_message()
         else:
             raise
+    except Exception:
+        if routing["model_key"] == "vision":
+            response_text = _vision_upload_fallback_message()
+        else:
+            raise
 
     if routing["model_key"] == "search":
         response_text = _ensure_search_sources_section(response_text, sources)
@@ -376,8 +381,13 @@ async def websocket_chat(websocket: WebSocket):
                         sent_any_token = True
                         response_chunks.append(fallback_text)
                         await websocket.send_json({"type": "token", "content": fallback_text})
-                except RuntimeError as e:
+                except Exception as e:
                     if routing["model_key"] == "vision" and _is_vision_image_error(str(e)):
+                        sent_any_token = True
+                        vision_fallback = _vision_upload_fallback_message()
+                        response_chunks.append(vision_fallback)
+                        await websocket.send_json({"type": "token", "content": vision_fallback})
+                    elif routing["model_key"] == "vision":
                         sent_any_token = True
                         vision_fallback = _vision_upload_fallback_message()
                         response_chunks.append(vision_fallback)
@@ -392,8 +402,13 @@ async def websocket_chat(websocket: WebSocket):
                         sent_any_token = True
                         response_chunks.append(fallback_text)
                         await websocket.send_json({"type": "token", "content": fallback_text})
-                except RuntimeError as e:
+                except Exception as e:
                     if routing["model_key"] == "vision" and _is_vision_image_error(str(e)):
+                        sent_any_token = True
+                        vision_fallback = _vision_upload_fallback_message()
+                        response_chunks.append(vision_fallback)
+                        await websocket.send_json({"type": "token", "content": vision_fallback})
+                    elif routing["model_key"] == "vision":
                         sent_any_token = True
                         vision_fallback = _vision_upload_fallback_message()
                         response_chunks.append(vision_fallback)
