@@ -8,8 +8,8 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
-      <body style={{ background: "#0a0a0f", height: "100vh", overflow: "hidden", margin: 0 }}>
+    <html lang="en" suppressHydrationWarning>
+      <body suppressHydrationWarning style={{ background: "#0a0a0f", minHeight: "100vh", overflowX: "hidden", overflowY: "auto", margin: 0 }}>
         {children}
       </body>
     </html>

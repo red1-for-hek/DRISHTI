@@ -9,6 +9,9 @@ import httpx
 import asyncio
 import json
 import os
+import base64
+import binascii
+from uuid import uuid4
 from typing import Optional, AsyncGenerator
 
 from router.classifier import route
@@ -19,8 +22,21 @@ from learning.conversation_store import save_turn, rate_turn, get_stats, export_
 HF_TOKEN = os.getenv("HF_TOKEN")
 # Chat Completions API — OpenAI-compatible, supports proper messages + streaming
 # Works with DeepSeek R1, Qwen2.5-VL, all modern models
-HF_CHAT_BASE = "https://api-inference.huggingface.co/models/{model_id}/v1/chat/completions"
+HF_CHAT_URL = "https://router.huggingface.co/v1/chat/completions"
 RUNNING_ON_HF_SPACES = os.getenv("SPACE_ID") is not None
+HF_UPLOAD_DATASET = os.getenv("DRISHTI_UPLOAD_DATASET", "red1-for-hek/drishti-temp-uploads")
+
+# Runtime fallbacks for immediate testing on providers currently enabled for this HF token.
+# These are only used as serving backends; router/model keys remain unchanged in the UI.
+HF_RUNTIME_FALLBACKS = {
+    "fast": "Qwen/Qwen2.5-7B-Instruct",
+    "general": "meta-llama/Llama-3.1-8B-Instruct",
+    "coding": "Qwen/Qwen2.5-Coder-32B-Instruct",
+    "reasoning": "deepseek-ai/DeepSeek-R1-Distill-Llama-70B",
+    "thinking": "meta-llama/Llama-3.1-8B-Instruct",
+    "search": "Qwen/Qwen2.5-7B-Instruct",
+    "vision": "google/gemma-3-27b-it",
+}
 
 app = FastAPI(title="DRISHTI AI Backend", version="1.0.0")
 
@@ -74,12 +90,99 @@ async def rate_response(req: RateRequest):
     return {"status": "rated", "turn_id": req.turn_id, "rating": req.rating}
 
 
+def _runtime_model_for_key(model_key: str) -> str:
+    """Resolve actual runtime model for a logical route key."""
+    return HF_RUNTIME_FALLBACKS.get(model_key, HF_MODELS[model_key])
+
+
+def _is_vision_image_error(err: str) -> bool:
+    lowered = err.lower()
+    return (
+        "cannot identify image file" in lowered
+        or "broken data stream when reading image file" in lowered
+        or "non-base64 digit" in lowered
+    )
+
+
+def _vision_upload_fallback_message() -> str:
+    return (
+        "I received your image upload, but the currently available Hugging Face vision provider "
+        "in this runtime cannot reliably decode direct uploaded files. "
+        "Please test vision using a public image URL for now (paste it in your prompt), "
+        "or run the backend on a public host where uploaded images can be served by URL."
+    )
+
+
+async def _ensure_public_image_url(image_value: Optional[str]) -> Optional[str]:
+    """
+    HF router providers often require public image URLs (data URLs can fail).
+    For testing, upload data-url images to a HuggingFace dataset repo and return a public URL.
+    """
+    if not image_value:
+        return None
+
+    if image_value.startswith("http://") or image_value.startswith("https://"):
+        return image_value
+
+    if not image_value.startswith("data:image/"):
+        return image_value
+
+    # In local mode, keep data URL (no costly upload attempt); fallback handling covers provider limits.
+    if not RUNNING_ON_HF_SPACES:
+        return image_value
+
+    try:
+        header, b64_data = image_value.split(",", 1)
+        if not header.endswith(";base64"):
+            return image_value
+
+        mime_type = header.split(";")[0].replace("data:", "", 1)
+        ext = mime_type.split("/")[-1].split("+")[0] or "png"
+        raw = base64.b64decode(b64_data, validate=True)
+
+        if not HF_TOKEN:
+            return image_value
+
+        # Lazy import so service still boots even if dependency is temporarily absent.
+        from huggingface_hub import HfApi
+
+        api = HfApi(token=HF_TOKEN)
+        path_in_repo = f"vision-uploads/{uuid4().hex}.{ext}"
+
+        await asyncio.to_thread(
+            api.create_repo,
+            HF_UPLOAD_DATASET,
+            repo_type="dataset",
+            exist_ok=True,
+            private=False,
+        )
+        await asyncio.to_thread(
+            api.upload_file,
+            path_or_fileobj=raw,
+            path_in_repo=path_in_repo,
+            repo_id=HF_UPLOAD_DATASET,
+            repo_type="dataset",
+            commit_message="Upload temporary vision test image",
+        )
+
+        return f"https://huggingface.co/datasets/{HF_UPLOAD_DATASET}/resolve/main/{path_in_repo}?download=1"
+    except (ValueError, binascii.Error):
+        return image_value
+    except Exception:
+        return image_value
+
+    return image_value
+
+
 @app.post("/chat")
 async def chat_endpoint(req: ChatRequest):
     if req.force_model and req.force_model in HF_MODELS:
         routing = {"model_key": req.force_model}
     else:
         routing = route(req.message, req.has_image)
+
+    selected_model_id = HF_MODELS[routing["model_key"]]
+    runtime_model_id = _runtime_model_for_key(routing["model_key"])
 
     if routing["model_key"] == "search":
         search_data = await search_and_gather(req.message, mode=req.search_mode)
@@ -90,29 +193,36 @@ async def chat_endpoint(req: ChatRequest):
         effective_has_image = (
             routing["model_key"] == "vision" and req.has_image and bool(req.image_base64)
         )
+        image_for_model = await _ensure_public_image_url(req.image_base64) if effective_has_image else None
         messages = _build_messages(
             req.message,
             req.conversation_history,
             has_image=effective_has_image,
-            image_base64=req.image_base64,
+            image_base64=image_for_model,
         )
         sources = []
 
-    hf_model_id = HF_MODELS[routing["model_key"]]
-    response_text = await _call_hf_inference(hf_model_id, messages)
+    try:
+        response_text = await _call_hf_inference(runtime_model_id, messages)
+    except RuntimeError as e:
+        if routing["model_key"] == "vision" and _is_vision_image_error(str(e)):
+            response_text = _vision_upload_fallback_message()
+        else:
+            raise
 
     # Auto-save conversation for self-improvement
     save_turn(
         session_id="api",
         user_message=req.message,
         assistant_message=response_text,
-        model_used=hf_model_id,
+        model_used=runtime_model_id,
         model_type=routing["model_key"]
     )
 
     return {
         "response": response_text,
-        "model_used": hf_model_id,
+        "model_used": selected_model_id,
+        "runtime_model_used": runtime_model_id,
         "model_type": routing["model_key"],
         "sources": sources,
     }
@@ -138,12 +248,14 @@ async def websocket_chat(websocket: WebSocket):
                 routing = {"model_key": force_model}
             else:
                 routing = route(user_message, has_image)
-            hf_model_id = HF_MODELS[routing["model_key"]]
+            selected_model_id = HF_MODELS[routing["model_key"]]
+            runtime_model_id = _runtime_model_for_key(routing["model_key"])
 
             await websocket.send_json({
                 "type": "routing",
                 "model": routing["model_key"],
-                "model_name": hf_model_id,
+                "model_name": selected_model_id,
+                "runtime_model_name": runtime_model_id,
             })
 
             if routing["model_key"] == "search":
@@ -171,15 +283,49 @@ async def websocket_chat(websocket: WebSocket):
                 effective_has_image = (
                     routing["model_key"] == "vision" and has_image and bool(image_base64)
                 )
+                image_for_model = await _ensure_public_image_url(image_base64) if effective_has_image else None
                 messages = _build_messages(
                     user_message,
                     history,
                     has_image=effective_has_image,
-                    image_base64=image_base64,
+                    image_base64=image_for_model,
                 )
 
-            async for token in _stream_hf_inference(hf_model_id, messages):
-                await websocket.send_json({"type": "token", "content": token})
+            sent_any_token = False
+            try:
+                async for token in _stream_hf_inference(runtime_model_id, messages):
+                    if token:
+                        sent_any_token = True
+                        await websocket.send_json({"type": "token", "content": token})
+            except Exception:
+                # Fallback to non-stream when provider stream format is incompatible.
+                try:
+                    fallback_text = await _call_hf_inference(runtime_model_id, messages)
+                    if fallback_text:
+                        sent_any_token = True
+                        await websocket.send_json({"type": "token", "content": fallback_text})
+                except RuntimeError as e:
+                    if routing["model_key"] == "vision" and _is_vision_image_error(str(e)):
+                        sent_any_token = True
+                        await websocket.send_json({"type": "token", "content": _vision_upload_fallback_message()})
+                    else:
+                        raise
+
+            if not sent_any_token:
+                try:
+                    fallback_text = await _call_hf_inference(runtime_model_id, messages)
+                    if fallback_text:
+                        sent_any_token = True
+                        await websocket.send_json({"type": "token", "content": fallback_text})
+                except RuntimeError as e:
+                    if routing["model_key"] == "vision" and _is_vision_image_error(str(e)):
+                        sent_any_token = True
+                        await websocket.send_json({"type": "token", "content": _vision_upload_fallback_message()})
+                    else:
+                        raise
+
+            if not sent_any_token:
+                await websocket.send_json({"type": "token", "content": "No response returned by runtime model."})
 
             await websocket.send_json({"type": "done"})
 
@@ -206,7 +352,10 @@ def _build_messages(
             messages.append({"role": role, "content": content})
 
     if has_image and image_base64:
-        image_url = image_base64 if image_base64.startswith("data:") else f"data:image/jpeg;base64,{image_base64}"
+        if image_base64.startswith("data:") or image_base64.startswith("http://") or image_base64.startswith("https://"):
+            image_url = image_base64
+        else:
+            image_url = f"data:image/jpeg;base64,{image_base64}"
         messages.append({
             "role": "user",
             "content": [
@@ -222,9 +371,10 @@ def _build_messages(
 
 async def _call_hf_inference(model_id: str, messages: list) -> str:
     """Call HuggingFace Chat Completions API (OpenAI-compatible)."""
-    url = HF_CHAT_BASE.format(model_id=model_id)
+    url = HF_CHAT_URL
     headers = {"Authorization": f"Bearer {HF_TOKEN}", "Content-Type": "application/json"}
     payload = {
+        "model": model_id,
         "messages": messages,
         "max_tokens": 2048,
         "temperature": 0.7,
@@ -244,9 +394,10 @@ async def _call_hf_inference(model_id: str, messages: list) -> str:
 
 async def _stream_hf_inference(model_id: str, messages: list) -> AsyncGenerator[str, None]:
     """Stream tokens from HuggingFace Chat Completions API (SSE)."""
-    url = HF_CHAT_BASE.format(model_id=model_id)
+    url = HF_CHAT_URL
     headers = {"Authorization": f"Bearer {HF_TOKEN}", "Content-Type": "application/json"}
     payload = {
+        "model": model_id,
         "messages": messages,
         "max_tokens": 2048,
         "temperature": 0.7,
@@ -275,6 +426,14 @@ async def _stream_hf_inference(model_id: str, messages: list) -> AsyncGenerator[
                     if not choices:
                         continue
 
-                    token = choices[0].get("delta", {}).get("content", "")
+                    choice = choices[0] if isinstance(choices[0], dict) else {}
+                    delta = choice.get("delta", {}) if isinstance(choice, dict) else {}
+
+                    token = ""
+                    if isinstance(delta, dict):
+                        token = delta.get("content", "") or delta.get("reasoning_content", "")
+                    if not token:
+                        token = choice.get("text", "") if isinstance(choice, dict) else ""
+
                     if token:
                         yield token

@@ -57,6 +57,7 @@ function modelByKey(key: string): ModelDef {
 }
 
 export default function TestPage() {
+  const [mounted, setMounted] = useState(false);
   const [selectedModel, setSelectedModel] = useState<string>("fast");
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -71,6 +72,10 @@ export default function TestPage() {
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const selected = useMemo(() => modelByKey(selectedModel), [selectedModel]);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   useEffect(() => {
     const wsUrl = BACKEND.replace("https://", "wss://").replace("http://", "ws://") + "/ws/chat";
@@ -107,7 +112,8 @@ export default function TestPage() {
             { id, role: "assistant", text: "", model: data.model, isStreaming: true },
           ]);
 
-          setStatus(`Model: ${data.model_name}`);
+          const runtime = data.runtime_model_name ? ` -> Runtime: ${data.runtime_model_name}` : "";
+          setStatus(`Model: ${data.model_name}${runtime}`);
           return;
         }
 
@@ -274,8 +280,13 @@ export default function TestPage() {
     currentReplyIdRef.current = null;
   };
 
+  if (!mounted) {
+    return <div suppressHydrationWarning style={{ minHeight: "100vh", background: "#090a10" }} />;
+  }
+
   return (
     <div
+      suppressHydrationWarning
       style={{
         minHeight: "100vh",
         background: "#090a10",
