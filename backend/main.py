@@ -39,6 +39,7 @@ class ChatRequest(BaseModel):
     has_image: bool = False
     image_base64: Optional[str] = None
     search_mode: Optional[str] = None  # "normal" | "deep" | None (auto)
+    force_model: Optional[str] = None  # optional model override for testing
 
 
 class RateRequest(BaseModel):
@@ -75,7 +76,10 @@ async def rate_response(req: RateRequest):
 
 @app.post("/chat")
 async def chat_endpoint(req: ChatRequest):
-    routing = route(req.message, req.has_image)
+    if req.force_model and req.force_model in HF_MODELS:
+        routing = {"model_key": req.force_model}
+    else:
+        routing = route(req.message, req.has_image)
 
     if routing["model_key"] == "search":
         search_data = await search_and_gather(req.message, mode=req.search_mode)
@@ -83,7 +87,15 @@ async def chat_endpoint(req: ChatRequest):
         messages = [{"role": "user", "content": prompt}]
         sources = search_data.get("sources", [])
     else:
-        messages = _build_messages(req.message, req.conversation_history)
+        effective_has_image = (
+            routing["model_key"] == "vision" and req.has_image and bool(req.image_base64)
+        )
+        messages = _build_messages(
+            req.message,
+            req.conversation_history,
+            has_image=effective_has_image,
+            image_base64=req.image_base64,
+        )
         sources = []
 
     hf_model_id = HF_MODELS[routing["model_key"]]
@@ -117,7 +129,8 @@ async def websocket_chat(websocket: WebSocket):
 
             user_message = payload.get("message", "")
             history = payload.get("history", [])
-            has_image = payload.get("has_image", False)
+            image_base64 = payload.get("image_base64", None)
+            has_image = payload.get("has_image", bool(image_base64))
             search_mode = payload.get("search_mode", None)  # "normal" | "deep" | None
             force_model = payload.get("force_model", None)  # bypass auto-routing for testing
 
@@ -155,7 +168,15 @@ async def websocket_chat(websocket: WebSocket):
                 if images:
                     await websocket.send_json({"type": "images", "images": images})
             else:
-                messages = _build_messages(user_message, history)
+                effective_has_image = (
+                    routing["model_key"] == "vision" and has_image and bool(image_base64)
+                )
+                messages = _build_messages(
+                    user_message,
+                    history,
+                    has_image=effective_has_image,
+                    image_base64=image_base64,
+                )
 
             async for token in _stream_hf_inference(hf_model_id, messages):
                 await websocket.send_json({"type": "token", "content": token})
@@ -171,11 +192,31 @@ async def websocket_chat(websocket: WebSocket):
             pass
 
 
-def _build_messages(user_message: str, history: list) -> list:
+def _build_messages(
+    user_message: str,
+    history: list,
+    has_image: bool = False,
+    image_base64: Optional[str] = None,
+) -> list:
     messages = [{"role": "system", "content": DRISHTI_SYSTEM_PROMPT}]
     for turn in history[-10:]:
-        messages.append({"role": turn["role"], "content": turn["content"]})
-    messages.append({"role": "user", "content": user_message})
+        role = turn.get("role") if isinstance(turn, dict) else None
+        content = turn.get("content") if isinstance(turn, dict) else None
+        if role in {"user", "assistant"} and isinstance(content, str):
+            messages.append({"role": role, "content": content})
+
+    if has_image and image_base64:
+        image_url = image_base64 if image_base64.startswith("data:") else f"data:image/jpeg;base64,{image_base64}"
+        messages.append({
+            "role": "user",
+            "content": [
+                {"type": "text", "text": user_message or "Describe this image in detail."},
+                {"type": "image_url", "image_url": {"url": image_url}},
+            ],
+        })
+    else:
+        messages.append({"role": "user", "content": user_message})
+
     return messages
 
 
@@ -191,8 +232,14 @@ async def _call_hf_inference(model_id: str, messages: list) -> str:
     }
     async with httpx.AsyncClient(timeout=120) as client:
         resp = await client.post(url, headers=headers, json=payload)
+        if resp.status_code >= 400:
+            body = resp.text.strip().replace("\n", " ")
+            raise RuntimeError(f"HuggingFace API error ({resp.status_code}): {body[:400]}")
         result = resp.json()
-        return result["choices"][0]["message"]["content"]
+        choices = result.get("choices") if isinstance(result, dict) else None
+        if not choices:
+            raise RuntimeError(f"HuggingFace API returned no choices: {str(result)[:300]}")
+        return choices[0].get("message", {}).get("content", "")
 
 
 async def _stream_hf_inference(model_id: str, messages: list) -> AsyncGenerator[str, None]:
@@ -207,6 +254,10 @@ async def _stream_hf_inference(model_id: str, messages: list) -> AsyncGenerator[
     }
     async with httpx.AsyncClient(timeout=300) as client:
         async with client.stream("POST", url, headers=headers, json=payload) as resp:
+            if resp.status_code >= 400:
+                body = (await resp.aread()).decode("utf-8", errors="ignore").strip().replace("\n", " ")
+                raise RuntimeError(f"HuggingFace stream error ({resp.status_code}): {body[:400]}")
+
             async for line in resp.aiter_lines():
                 if line.startswith("data:"):
                     chunk_str = line[5:].strip()
@@ -214,8 +265,16 @@ async def _stream_hf_inference(model_id: str, messages: list) -> AsyncGenerator[
                         break
                     try:
                         chunk = json.loads(chunk_str)
-                        token = chunk["choices"][0]["delta"].get("content", "")
-                        if token:
-                            yield token
-                    except Exception:
+                    except json.JSONDecodeError:
                         continue
+
+                    if isinstance(chunk, dict) and chunk.get("error"):
+                        raise RuntimeError(f"HuggingFace stream error: {chunk.get('error')}")
+
+                    choices = chunk.get("choices") if isinstance(chunk, dict) else None
+                    if not choices:
+                        continue
+
+                    token = choices[0].get("delta", {}).get("content", "")
+                    if token:
+                        yield token
