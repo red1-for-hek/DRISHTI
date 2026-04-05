@@ -1,0 +1,301 @@
+Map: 100%
+ 716/716 [00:01<00:00, 579.09 examples/s]
+🚀 Starting training: drishti-coder-x1-32B
+   Epochs: 2, Batch: 1×16
+   Effective batch size: 16
+`use_cache=True` is incompatible with gradient checkpointing. Setting `use_cache=False`...
+---------------------------------------------------------------------------
+OutOfMemoryError                          Traceback (most recent call last)
+/tmp/ipykernel_158/3128409400.py in <cell line: 0>()
+     30 print(f"   Epochs: {cfg['num_epochs']}, Batch: {cfg['batch_size']}×{cfg['gradient_accumulation']}")
+     31 print(f"   Effective batch size: {cfg['batch_size'] * cfg['gradient_accumulation']}")
+---> 32 trainer.train()
+     33 print("✅ Training complete!")
+     34 
+
+/usr/local/lib/python3.12/dist-packages/transformers/trainer.py in train(self, resume_from_checkpoint, trial, ignore_keys_for_eval, **kwargs)
+   2121                 hf_hub_utils.enable_progress_bars()
+   2122         else:
+-> 2123             return inner_training_loop(
+   2124                 args=args,
+   2125                 resume_from_checkpoint=resume_from_checkpoint,
+
+/usr/local/lib/python3.12/dist-packages/transformers/trainer.py in _inner_training_loop(self, batch_size, args, resume_from_checkpoint, trial, ignore_keys_for_eval)
+   2479                     )
+   2480                     with context():
+-> 2481                         tr_loss_step = self.training_step(model, inputs, num_items_in_batch)
+   2482 
+   2483                     if (
+
+/usr/local/lib/python3.12/dist-packages/transformers/trainer.py in training_step(self, model, inputs, num_items_in_batch)
+   3577 
+   3578         with self.compute_loss_context_manager():
+-> 3579             loss = self.compute_loss(model, inputs, num_items_in_batch=num_items_in_batch)
+   3580 
+   3581         del inputs
+
+/usr/local/lib/python3.12/dist-packages/transformers/trainer.py in compute_loss(self, model, inputs, return_outputs, num_items_in_batch)
+   3631                 loss_kwargs["num_items_in_batch"] = num_items_in_batch
+   3632             inputs = {**inputs, **loss_kwargs}
+-> 3633         outputs = model(**inputs)
+   3634         # Save past state if it exists
+   3635         # TODO: this needs to be fixed and made cleaner later.
+
+/usr/local/lib/python3.12/dist-packages/torch/nn/modules/module.py in _wrapped_call_impl(self, *args, **kwargs)
+   1774             return self._compiled_call_impl(*args, **kwargs)  # type: ignore[misc]
+   1775         else:
+-> 1776             return self._call_impl(*args, **kwargs)
+   1777 
+   1778     # torchrec tests the code consistency with the following code
+
+/usr/local/lib/python3.12/dist-packages/torch/nn/modules/module.py in _call_impl(self, *args, **kwargs)
+   1785                 or _global_backward_pre_hooks or _global_backward_hooks
+   1786                 or _global_forward_hooks or _global_forward_pre_hooks):
+-> 1787             return forward_call(*args, **kwargs)
+   1788 
+   1789         result = None
+
+/usr/local/lib/python3.12/dist-packages/accelerate/utils/operations.py in forward(*args, **kwargs)
+    817 
+    818     def forward(*args, **kwargs):
+--> 819         return model_forward(*args, **kwargs)
+    820 
+    821     # To act like a decorator so that it can be popped when doing `extract_model_from_parallel`
+
+/usr/local/lib/python3.12/dist-packages/accelerate/utils/operations.py in __call__(self, *args, **kwargs)
+    805 
+    806     def __call__(self, *args, **kwargs):
+--> 807         return convert_to_fp32(self.model_forward(*args, **kwargs))
+    808 
+    809     def __getstate__(self):
+
+/usr/local/lib/python3.12/dist-packages/torch/amp/autocast_mode.py in decorate_autocast(*args, **kwargs)
+     42     def decorate_autocast(*args, **kwargs):
+     43         with autocast_instance:
+---> 44             return func(*args, **kwargs)
+     45 
+     46     decorate_autocast.__script_unsupported = (  # type: ignore[attr-defined]
+
+/usr/local/lib/python3.12/dist-packages/peft/peft_model.py in forward(self, input_ids, attention_mask, inputs_embeds, labels, output_attentions, output_hidden_states, return_dict, task_ids, **kwargs)
+   1717             with self._enable_peft_forward_hooks(**kwargs):
+   1718                 kwargs = {k: v for k, v in kwargs.items() if k not in self.special_peft_forward_args}
+-> 1719                 return self.base_model(
+   1720                     input_ids=input_ids,
+   1721                     attention_mask=attention_mask,
+
+/usr/local/lib/python3.12/dist-packages/torch/nn/modules/module.py in _wrapped_call_impl(self, *args, **kwargs)
+   1774             return self._compiled_call_impl(*args, **kwargs)  # type: ignore[misc]
+   1775         else:
+-> 1776             return self._call_impl(*args, **kwargs)
+   1777 
+   1778     # torchrec tests the code consistency with the following code
+
+/usr/local/lib/python3.12/dist-packages/torch/nn/modules/module.py in _call_impl(self, *args, **kwargs)
+   1785                 or _global_backward_pre_hooks or _global_backward_hooks
+   1786                 or _global_forward_hooks or _global_forward_pre_hooks):
+-> 1787             return forward_call(*args, **kwargs)
+   1788 
+   1789         result = None
+
+/usr/local/lib/python3.12/dist-packages/peft/tuners/tuners_utils.py in forward(self, *args, **kwargs)
+    195 
+    196     def forward(self, *args: Any, **kwargs: Any):
+--> 197         return self.model.forward(*args, **kwargs)
+    198 
+    199     def _pre_injection_hook(self, model: nn.Module, config: PeftConfig, adapter_name: str) -> None:
+
+/usr/local/lib/python3.12/dist-packages/accelerate/hooks.py in new_forward(module, *args, **kwargs)
+    173                 output = module._old_forward(*args, **kwargs)
+    174         else:
+--> 175             output = module._old_forward(*args, **kwargs)
+    176         return module._hf_hook.post_forward(module, output)
+    177 
+
+/usr/local/lib/python3.12/dist-packages/transformers/models/qwen2/modeling_qwen2.py in forward(self, input_ids, attention_mask, position_ids, past_key_values, inputs_embeds, labels, use_cache, output_attentions, output_hidden_states, return_dict, cache_position, num_logits_to_keep, **loss_kwargs)
+   1162 
+   1163         # decoder outputs consists of (dec_features, layer_state, dec_hidden, dec_attn)
+-> 1164         outputs = self.model(
+   1165             input_ids=input_ids,
+   1166             attention_mask=attention_mask,
+
+/usr/local/lib/python3.12/dist-packages/torch/nn/modules/module.py in _wrapped_call_impl(self, *args, **kwargs)
+   1774             return self._compiled_call_impl(*args, **kwargs)  # type: ignore[misc]
+   1775         else:
+-> 1776             return self._call_impl(*args, **kwargs)
+   1777 
+   1778     # torchrec tests the code consistency with the following code
+
+/usr/local/lib/python3.12/dist-packages/torch/nn/modules/module.py in _call_impl(self, *args, **kwargs)
+   1785                 or _global_backward_pre_hooks or _global_backward_hooks
+   1786                 or _global_forward_hooks or _global_forward_pre_hooks):
+-> 1787             return forward_call(*args, **kwargs)
+   1788 
+   1789         result = None
+
+/usr/local/lib/python3.12/dist-packages/transformers/models/qwen2/modeling_qwen2.py in forward(self, input_ids, attention_mask, position_ids, past_key_values, inputs_embeds, use_cache, output_attentions, output_hidden_states, return_dict, cache_position)
+    881 
+    882             if self.gradient_checkpointing and self.training:
+--> 883                 layer_outputs = self._gradient_checkpointing_func(
+    884                     decoder_layer.__call__,
+    885                     hidden_states,
+
+/usr/local/lib/python3.12/dist-packages/torch/_compile.py in inner(*args, **kwargs)
+     52                 fn.__dynamo_disable = disable_fn  # type: ignore[attr-defined]
+     53 
+---> 54             return disable_fn(*args, **kwargs)
+     55 
+     56         return inner
+
+/usr/local/lib/python3.12/dist-packages/torch/_dynamo/eval_frame.py in _fn(*args, **kwargs)
+   1179                         ):
+   1180                             return fn(*args, **kwargs)
+-> 1181                     return fn(*args, **kwargs)
+   1182                 finally:
+   1183                     set_eval_frame(None)
+
+/usr/local/lib/python3.12/dist-packages/torch/utils/checkpoint.py in checkpoint(function, use_reentrant, context_fn, determinism_check, debug, early_stop, *args, **kwargs)
+    503                 "use_reentrant=False."
+    504             )
+--> 505         return CheckpointFunction.apply(function, preserve, *args)
+    506     else:
+    507         gen = _checkpoint_without_reentrant_generator(
+
+/usr/local/lib/python3.12/dist-packages/torch/autograd/function.py in apply(cls, *args, **kwargs)
+    581             # See NOTE: [functorch vjp and autograd interaction]
+    582             args = _functorch.utils.unwrap_dead_wrappers(args)
+--> 583             return super().apply(*args, **kwargs)  # type: ignore[misc]
+    584 
+    585         if not is_setup_ctx_defined:
+
+/usr/local/lib/python3.12/dist-packages/torch/utils/checkpoint.py in forward(ctx, run_function, preserve_rng_state, *args)
+    266 
+    267         with torch.no_grad():
+--> 268             outputs = run_function(*args)
+    269         return outputs
+    270 
+
+/usr/local/lib/python3.12/dist-packages/torch/nn/modules/module.py in _wrapped_call_impl(self, *args, **kwargs)
+   1774             return self._compiled_call_impl(*args, **kwargs)  # type: ignore[misc]
+   1775         else:
+-> 1776             return self._call_impl(*args, **kwargs)
+   1777 
+   1778     # torchrec tests the code consistency with the following code
+
+/usr/local/lib/python3.12/dist-packages/torch/nn/modules/module.py in _call_impl(self, *args, **kwargs)
+   1785                 or _global_backward_pre_hooks or _global_backward_hooks
+   1786                 or _global_forward_hooks or _global_forward_pre_hooks):
+-> 1787             return forward_call(*args, **kwargs)
+   1788 
+   1789         result = None
+
+/usr/local/lib/python3.12/dist-packages/accelerate/hooks.py in new_forward(module, *args, **kwargs)
+    173                 output = module._old_forward(*args, **kwargs)
+    174         else:
+--> 175             output = module._old_forward(*args, **kwargs)
+    176         return module._hf_hook.post_forward(module, output)
+    177 
+
+/usr/local/lib/python3.12/dist-packages/transformers/models/qwen2/modeling_qwen2.py in forward(self, hidden_states, attention_mask, position_ids, past_key_value, output_attentions, use_cache, cache_position, position_embeddings, **kwargs)
+    636         residual = hidden_states
+    637         hidden_states = self.post_attention_layernorm(hidden_states)
+--> 638         hidden_states = self.mlp(hidden_states)
+    639         hidden_states = residual + hidden_states
+    640 
+
+/usr/local/lib/python3.12/dist-packages/torch/nn/modules/module.py in _wrapped_call_impl(self, *args, **kwargs)
+   1774             return self._compiled_call_impl(*args, **kwargs)  # type: ignore[misc]
+   1775         else:
+-> 1776             return self._call_impl(*args, **kwargs)
+   1777 
+   1778     # torchrec tests the code consistency with the following code
+
+/usr/local/lib/python3.12/dist-packages/torch/nn/modules/module.py in _call_impl(self, *args, **kwargs)
+   1785                 or _global_backward_pre_hooks or _global_backward_hooks
+   1786                 or _global_forward_hooks or _global_forward_pre_hooks):
+-> 1787             return forward_call(*args, **kwargs)
+   1788 
+   1789         result = None
+
+/usr/local/lib/python3.12/dist-packages/accelerate/hooks.py in new_forward(module, *args, **kwargs)
+    173                 output = module._old_forward(*args, **kwargs)
+    174         else:
+--> 175             output = module._old_forward(*args, **kwargs)
+    176         return module._hf_hook.post_forward(module, output)
+    177 
+
+/usr/local/lib/python3.12/dist-packages/transformers/models/qwen2/modeling_qwen2.py in forward(self, hidden_state)
+    221 
+    222     def forward(self, hidden_state):
+--> 223         return self.down_proj(self.act_fn(self.gate_proj(hidden_state)) * self.up_proj(hidden_state))
+    224 
+    225 
+
+/usr/local/lib/python3.12/dist-packages/torch/nn/modules/module.py in _wrapped_call_impl(self, *args, **kwargs)
+   1774             return self._compiled_call_impl(*args, **kwargs)  # type: ignore[misc]
+   1775         else:
+-> 1776             return self._call_impl(*args, **kwargs)
+   1777 
+   1778     # torchrec tests the code consistency with the following code
+
+/usr/local/lib/python3.12/dist-packages/torch/nn/modules/module.py in _call_impl(self, *args, **kwargs)
+   1785                 or _global_backward_pre_hooks or _global_backward_hooks
+   1786                 or _global_forward_hooks or _global_forward_pre_hooks):
+-> 1787             return forward_call(*args, **kwargs)
+   1788 
+   1789         result = None
+
+/usr/local/lib/python3.12/dist-packages/peft/tuners/lora/bnb.py in forward(self, x, *args, **kwargs)
+    494                 result = self.base_layer(x, *args, **kwargs)
+    495             else:
+--> 496                 result = self.base_layer(x, *args, **kwargs)
+    497                 # As per Tim Dettmers, for 4bit, we need to defensively clone here.
+    498                 # The reason is that in some cases, an error can occur that backprop
+
+/usr/local/lib/python3.12/dist-packages/torch/nn/modules/module.py in _wrapped_call_impl(self, *args, **kwargs)
+   1774             return self._compiled_call_impl(*args, **kwargs)  # type: ignore[misc]
+   1775         else:
+-> 1776             return self._call_impl(*args, **kwargs)
+   1777 
+   1778     # torchrec tests the code consistency with the following code
+
+/usr/local/lib/python3.12/dist-packages/torch/nn/modules/module.py in _call_impl(self, *args, **kwargs)
+   1785                 or _global_backward_pre_hooks or _global_backward_hooks
+   1786                 or _global_forward_hooks or _global_forward_pre_hooks):
+-> 1787             return forward_call(*args, **kwargs)
+   1788 
+   1789         result = None
+
+/usr/local/lib/python3.12/dist-packages/accelerate/hooks.py in new_forward(module, *args, **kwargs)
+    173                 output = module._old_forward(*args, **kwargs)
+    174         else:
+--> 175             output = module._old_forward(*args, **kwargs)
+    176         return module._hf_hook.post_forward(module, output)
+    177 
+
+/usr/local/lib/python3.12/dist-packages/bitsandbytes/nn/modules.py in forward(self, x)
+    482         bias = None if self.bias is None else self.bias.to(self.compute_dtype)
+    483 
+--> 484         return bnb.matmul_4bit(x, self.weight.t(), bias=bias, quant_state=self.weight.quant_state).to(inp_dtype)
+    485 
+    486 
+
+/usr/local/lib/python3.12/dist-packages/bitsandbytes/autograd/_functions.py in matmul_4bit(A, B, quant_state, out, bias)
+    531             return out
+    532     else:
+--> 533         return MatMul4Bit.apply(A, B, out, bias, quant_state)
+
+/usr/local/lib/python3.12/dist-packages/torch/autograd/function.py in apply(cls, *args, **kwargs)
+    581             # See NOTE: [functorch vjp and autograd interaction]
+    582             args = _functorch.utils.unwrap_dead_wrappers(args)
+--> 583             return super().apply(*args, **kwargs)  # type: ignore[misc]
+    584 
+    585         if not is_setup_ctx_defined:
+
+/usr/local/lib/python3.12/dist-packages/bitsandbytes/autograd/_functions.py in forward(ctx, A, B, out, bias, quant_state)
+    460         # 1. Dequantize
+    461         # 2. MatmulnN
+--> 462         output = torch.nn.functional.linear(A, F.dequantize_4bit(B, quant_state).to(A.dtype).t(), bias)
+    463 
+    464         # 3. Save state
+
+OutOfMemoryError: CUDA out of memory. Tried to allocate 540.00 MiB. GPU 1 has a total capacity of 14.56 GiB of which 131.81 MiB is free. Including non-PyTorch memory, this process has 14.43 GiB memory in use. Of the allocated memory 13.71 GiB is allocated by PyTorch, and 607.02 MiB is reserved by PyTorch but unallocated. If reserved but unallocated memory is large try setting PYTORCH_ALLOC_CONF=expandable_segments:True to avoid fragmentation.  See documentation for Memory Management  (https://pytorch.org/docs/stable/notes/cuda.html#environment-variables)
