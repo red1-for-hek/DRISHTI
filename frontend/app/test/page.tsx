@@ -4,9 +4,31 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
-const BACKEND =
+const PRIMARY_BACKEND =
   process.env.NEXT_PUBLIC_BACKEND_URL ||
   "https://red1-for-hek-drishti-backend.hf.space";
+
+function unique(items: string[]): string[] {
+  return Array.from(new Set(items.filter(Boolean)));
+}
+
+function wsUrlFromBase(base: string): string {
+  return base.replace("https://", "wss://").replace("http://", "ws://") + "/ws/chat";
+}
+
+function backendCandidates(): string[] {
+  const list = unique([
+    PRIMARY_BACKEND,
+    "http://localhost:8000",
+    "https://red1-for-hek-drishti-backend.hf.space",
+  ]);
+
+  if (typeof window !== "undefined" && window.location.protocol === "https:") {
+    // Browsers block ws/http from https pages; keep secure endpoints only.
+    return list.filter(base => base.startsWith("https://"));
+  }
+  return list;
+}
 
 type Role = "user" | "assistant";
 
@@ -63,6 +85,7 @@ export default function TestPage() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [status, setStatus] = useState("");
   const [connected, setConnected] = useState(false);
+  const [activeBackend, setActiveBackend] = useState("");
   const [running, setRunning] = useState(false);
   const [imageDataUrl, setImageDataUrl] = useState<string | null>(null);
   const [imageName, setImageName] = useState<string>("");
@@ -79,22 +102,41 @@ export default function TestPage() {
   }, []);
 
   useEffect(() => {
-    const wsUrl = BACKEND.replace("https://", "wss://").replace("http://", "ws://") + "/ws/chat";
+    const candidates = backendCandidates();
+    if (!candidates.length) {
+      setStatus("No backend URL available.");
+      return;
+    }
+
+    let stopped = false;
+    let index = 0;
+    let timer: ReturnType<typeof setTimeout> | null = null;
 
     const connect = () => {
+      if (stopped) return;
+
+      const base = candidates[index % candidates.length];
+      const wsUrl = wsUrlFromBase(base);
+      setStatus(`Connecting: ${base}`);
+
       const ws = new WebSocket(wsUrl);
       wsRef.current = ws;
 
       ws.onopen = () => {
+        if (stopped) return;
         setConnected(true);
-        setStatus("Connected");
+        setActiveBackend(base);
+        setStatus(`Connected: ${base}`);
       };
 
       ws.onclose = () => {
+        if (stopped) return;
         setConnected(false);
         setRunning(false);
-        setStatus("Disconnected. Reconnecting...");
-        setTimeout(connect, 2000);
+        index += 1;
+        const nextBase = candidates[index % candidates.length];
+        setStatus(`Disconnected. Reconnecting via ${nextBase}...`);
+        timer = setTimeout(connect, 1500);
       };
 
       ws.onerror = () => {
@@ -188,7 +230,11 @@ export default function TestPage() {
     };
 
     connect();
-    return () => wsRef.current?.close();
+    return () => {
+      stopped = true;
+      if (timer) clearTimeout(timer);
+      wsRef.current?.close();
+    };
   }, []);
 
   useEffect(() => {
@@ -219,7 +265,7 @@ export default function TestPage() {
   const send = () => {
     const ws = wsRef.current;
     if (!ws || ws.readyState !== WebSocket.OPEN) {
-      setStatus("WebSocket is not connected.");
+      setStatus(activeBackend ? `WebSocket is not connected (${activeBackend}).` : "WebSocket is not connected.");
       return;
     }
 
