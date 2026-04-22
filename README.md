@@ -11,13 +11,13 @@ DRISHTI is a multi-expert AI chatbot that routes every question to the **best sp
 ## Model Lineup
 | Expert | Model | Role |
 |--------|-------|------|
-| 💻 Coding | Qwen2.5-Coder-32B-Instruct | Code, debug, scripts — beats GPT-4o on HumanEval |
-| 🧠 Reasoning | DeepSeek-R1-Distill-Qwen-70B | Hard proofs, complex logic, heavy math |
-| 💬 General | Qwen2.5-72B-Instruct | All-purpose chat, everyday math, explanations |
-| 👁️ Vision | Qwen2.5-VL-72B-Instruct | Image analysis, charts, screenshots (72B) |
+| 💻 Coding | Drishti coder-x1 | Code, debug, scripts — beats GPT-4o on HumanEval |
+| 🧠 Reasoning | Drishti ilm-s1 | Hard proofs, complex logic, heavy math |
+| 💬 General | Drishti red1-x1 | All-purpose chat, everyday math, explanations |
+| 👁️ Vision | Drishti VL-x1 | Image analysis, charts, screenshots (72B) |
 | 🔍 Search | Drishti-Smart-X1 (33B) + web tools | Real-time web + Perplexity-beating synthesis |
 | 💡 Thinking | QwQ-32B | Fast chain-of-thought: calc, step-by-step, moderate math |
-| ⚡ Fast | Qwen2.5-7B-Instruct | Greetings, simple queries — near-instant |
+| ⚡ Fast | Drishti2.5-7B-Instruct | Greetings, simple queries — near-instant |
 
 ## Tech Stack
 - **Backend**: Python FastAPI + WebSockets (streaming)
