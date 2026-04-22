@@ -6,3 +6,4 @@ frontend/node_modules/
 .next/
 *.egg-info/
 dist/
+/notebooks
