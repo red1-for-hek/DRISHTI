@@ -1,5 +1,5 @@
 # DRISHTI 🇧🇩
-### The First Bangladeshi Advanced AI — Smarter than ChatGPT. Faster than Perplexity.
+### The First Bangladeshi Advanced AI — Smarter than ChatGPT-4. Faster than Perplexity.
 
 > Built from scratch. Fine-tuned. Merged. Deployed. 100% free cloud.
 
